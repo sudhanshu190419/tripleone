@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 44" fill="none" aria-hidden="true">
+  <!-- Flanking warm copper horizontal decorative rules -->
+  <line x1="18" y1="24" x2="128" y2="24" stroke="#C6824B" stroke-width="1.35" stroke-linecap="round" opacity="0.9" />
+  <line x1="232" y1="24" x2="342" y2="24" stroke="#C6824B" stroke-width="1.35" stroke-linecap="round" opacity="0.9" />
+
+  <!-- Subtle forest floor shadow line -->
+  <path d="M150 37.5 Q180 39 210 37.5" stroke="#4D6652" stroke-width="1.1" stroke-linecap="round" opacity="0.45" />
+
+  <!-- Left symmetrical conifer tree -->
+  <g fill="#45604A">
+    <path d="M162 12 L156 22 H160 L154 30 H159 L153 37 H171 L165 30 H170 L164 22 H168 Z" />
+    <rect x="161" y="36.5" width="2" height="2" rx="0.6" fill="#324737" />
+  </g>
+
+  <!-- Right symmetrical conifer tree -->
+  <g fill="#45604A">
+    <path d="M198 12 L192 22 H196 L190 30 H195 L189 37 H207 L201 30 H206 L200 22 H204 Z" />
+    <rect x="197" y="36.5" width="2" height="2" rx="0.6" fill="#324737" />
+  </g>
+
+  <!-- Center tallest conifer tree -->
+  <g fill="#2E4735">
+    <path d="M180 4 L173 14.5 H177.2 L170 24.5 H175.5 L168.5 34 H174.5 L167 37.5 H193 L185.5 34 H191.5 L184.5 24.5 H190 L182.8 14.5 H187 Z" />
+    <rect x="178.7" y="37" width="2.6" height="2.4" rx="0.7" fill="#233728" />
+  </g>
+</svg>

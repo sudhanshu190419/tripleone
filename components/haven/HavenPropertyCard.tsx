@@ -1,9 +1,12 @@
 "use client";
 
-import { useRef, useState, useCallback, memo, useEffect } from "react";
+import { useState, useCallback, memo, useEffect } from "react";
 import { Star, Heart, ArrowUpRight } from "lucide-react";
 import { type HomeProperty } from "@/components/homeData";
-import { useInView } from "@/components/havenHooks";
+import {
+  buildPropertyDetailHref,
+  type SearchDateSelection,
+} from "@/lib/utils/search-filters";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 
@@ -12,6 +15,7 @@ import { useRouter } from "next/navigation";
 type HavenPropertyCardProps = {
   property: HomeProperty;
   index: number;
+  searchDates?: SearchDateSelection;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -22,15 +26,10 @@ function formatINR(n: number) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
-function HavenPropertyCard({
-  property,
-  index,
-}: HavenPropertyCardProps) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  const inView = useInView(ref);
-
+function HavenPropertyCard({ property, searchDates }: HavenPropertyCardProps) {
   const [hovered, setHovered] = useState(false);
+
+  const [pressed, setPressed] = useState(false);
 
   const [liked, setLiked] = useState(false);
 
@@ -51,11 +50,13 @@ function HavenPropertyCard({
       mediaQuery.removeEventListener("change", update);
   }, []);
 
+  const detailHref = buildPropertyDetailHref(String(property.id), searchDates);
+
   const handleShare = useCallback(
     async (e: React.MouseEvent) => {
       e.stopPropagation();
 
-      const shareUrl = `${window.location.origin}/property/${property.id}`;
+      const shareUrl = `${window.location.origin}${detailHref}`;
 
       try {
         await navigator.clipboard.writeText(shareUrl);
@@ -63,31 +64,29 @@ function HavenPropertyCard({
         window.prompt("Copy this stay link", shareUrl);
       }
     },
-    [property.id]
+    [detailHref]
   );
-
-  const delay = index < 4 ? "0s" : `${index * 0.065}s`;
 
   return (
     <div
-      ref={ref}
       style={{
-        opacity: inView ? 1 : 0,
-        transform: inView
-          ? "translateY(0)"
-          : "translateY(15px)",
-
-        transition: `opacity 0.6s ease ${delay}, transform 0.6s ease ${delay}`,
-
+        // Entrance is handled by the parent section's scroll reveal.
         minHeight: isMobile ? "390px" : "470px",
       }}
     >
       <div
         onClick={() =>
-          router.push(`/property/${property.id}`)
+          router.push(detailHref)
         }
         onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
+        onMouseLeave={() => {
+          setHovered(false);
+          setPressed(false);
+        }}
+        onPointerDown={() => setPressed(true)}
+        onPointerUp={() => setPressed(false)}
+        onPointerCancel={() => setPressed(false)}
+        onPointerLeave={() => setPressed(false)}
         style={{
           width: "100%",
           borderRadius: 24,
@@ -101,7 +100,9 @@ function HavenPropertyCard({
             ? "0 24px 60px rgba(0,0,0,0.35), 0 8px 20px rgba(0,0,0,0.2)"
             : "0 8px 32px rgba(0,0,0,0.18), 0 2px 8px rgba(0,0,0,0.1)",
 
-          transform: hovered
+          transform: pressed
+            ? "translateY(0) scale(0.994)"
+            : hovered
             ? "translateY(-6px) scale(1.015)"
             : "translateY(0) scale(1)",
 
@@ -123,7 +124,7 @@ function HavenPropertyCard({
           <Image
             src={
               property.images?.[0] ||
-              "/property-placeholder.jpg"
+              "/fallback-property.jpg"
             }
             alt={property.title}
             fill
@@ -155,6 +156,29 @@ function HavenPropertyCard({
           />
 
           
+
+          {/* Unavailable status indicator for published-but-unavailable stays */}
+          {property.availability === false && (
+            <div
+              style={{
+                position: "absolute",
+                top: 14,
+                left: 14,
+                background: "rgba(26, 20, 16, 0.80)",
+                backdropFilter: "blur(8px)",
+                WebkitBackdropFilter: "blur(8px)",
+                border: "1px solid rgba(255, 255, 255, 0.22)",
+                borderRadius: 99,
+                padding: "5px 11px",
+                fontSize: 10.5,
+                fontWeight: 600,
+                letterSpacing: 0.3,
+                color: "#F8F2EA",
+              }}
+            >
+              Currently Unavailable
+            </div>
+          )}
 
           {/* Wishlist */}
 
@@ -441,9 +465,7 @@ function HavenPropertyCard({
               onClick={(e) => {
                 e.stopPropagation();
 
-                router.push(
-                  `/property/${property.id}`
-                );
+                router.push(detailHref);
               }}
               style={{
                 width: "100%",

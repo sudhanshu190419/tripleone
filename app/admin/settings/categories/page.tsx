@@ -5,9 +5,9 @@ export default function AdminCategoriesPage() {
   return (
     <TaxonomyManager
       collectionName={PROPERTY_CATEGORY_COLLECTION}
-      title="Manage Categories"
-      description="Add or remove property categories used in property forms. Existing properties are not modified when a category is deleted from settings."
-      placeholder="Enter category name"
+      title="Manage Property Types"
+      description="Add or remove property types (e.g. Villa, Penthouse, Boutique Hotel) used in property forms. Stay discovery categories are managed separately under Stay Categories."
+      placeholder="Enter property type name"
     />
   );
 }

@@ -1,768 +1,838 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { db } from "@/lib/firebase";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { getAdminProperties } from "@/lib/services/properties";
+import { getAdminBlockedDates } from "@/lib/services/availability";
+import { getAdminReservations } from "@/lib/services/reservations";
+import { isServiceError } from "@/lib/services/errors";
 import {
-  collection,
-  getDocs,
-  doc,
-  updateDoc,
-} from "firebase/firestore";
-import Image from "next/image";
+  DEFAULT_RESERVATION_TIMEZONE,
+  getCurrentDateInTimeZone,
+} from "@/lib/utils/reservation-date";
+import {
+  type AvailabilityListFilters,
+  type UnifiedAvailabilityItem,
+  buildUnifiedAvailabilityItems,
+  computeAvailabilitySummary,
+  filterAvailabilityItems,
+  formatShortDisplayDate,
+} from "@/lib/utils/admin-availability";
+import {
+  EmptyState,
+  InlineAlert,
+  PageHeader,
+  Panel,
+  StatusBadge,
+  dangerButton,
+  primaryButton,
+  secondaryButton,
+} from "@/components/admin/ui";
+import AvailabilityCalendar from "@/components/admin/availability/AvailabilityCalendar";
+import ReservationFormModal from "@/components/admin/availability/ReservationFormModal";
+import BlockDatesModal from "@/components/admin/availability/BlockDatesModal";
+import AvailabilityDetailModal from "@/components/admin/availability/AvailabilityDetailModal";
+import type {
+  Property,
+  PropertyReservation,
+  UnavailableDate,
+} from "@/lib/types/domain";
 
-const PALETTE = {
-  base: "#FCF7F0",
-  tint: "#E8DDD2",
-  accent: "#E07B54",
-};
+const LIST_PAGE_SIZE = 15;
 
-type UnavailableDate = {
-  date: string;
-  reason?: string;
-  guestName?: string;
-  guestPhone?: string;
-  status?: "Confirmed" | "Pending" | "Checked-in";
-};
+const inputClass =
+  "w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 focus:border-neutral-500 focus:outline-none";
 
-type Booking = {
-  id: string;
-  guest: string;
-  start: string;
-  end: string;
-  status: "Confirmed" | "Pending" | "Checked-in";
-};
-
-type PropertyAvailability = {
-  id: string;
-  title: string;
-  location: string;
-  price: number;
-  images?: string[];
-  availability?: boolean;
-  unavailableDates?: Array<string | UnavailableDate>;
-};
-
-const LOCATION_OPTIONS = ["All", "Delhi", "Noida", "Mumbai"];
-const STATUS_OPTIONS = [
-  "All",
-  "Available",
-  "Partially Booked",
-  "Fully Blocked",
-];
-
-const REASON_OPTIONS = ["Booked", "Maintenance", "Owner blocked", "Custom"] as const;
-
-const DEMO_BOOKINGS: Booking[] = [
-  {
-    id: "b1",
-    guest: "Rahul Sharma",
-    start: "2026-05-12",
-    end: "2026-05-15",
-    status: "Confirmed",
-  },
-  {
-    id: "b2",
-    guest: "Priya",
-    start: "2026-05-18",
-    end: "2026-05-20",
-    status: "Pending",
-  },
-];
-
-const DEMO_PROPERTIES: PropertyAvailability[] = [
-  {
-    id: "demo-1",
-    title: "Moonlight Suites",
-    location: "Delhi",
-    price: 4800,
-    images: ["https://images.unsplash.com/photo-1505691938895-1758d7feb511?w=1200&q=80"],
-    availability: true,
-    unavailableDates: [
-      { date: "2026-05-12", reason: "Booked" },
-      { date: "2026-05-15", reason: "Maintenance" },
-    ],
-  },
-  {
-    id: "demo-2",
-    title: "Haven Noida Loft",
-    location: "Noida",
-    price: 3200,
-    images: ["https://images.unsplash.com/photo-1494526585095-c41746248156?w=1200&q=80"],
-    availability: false,
-    unavailableDates: [
-      { date: "2026-05-10", reason: "Owner blocked" },
-      { date: "2026-05-11", reason: "Owner blocked" },
-      { date: "2026-05-12", reason: "Owner blocked" },
-    ],
-  },
-];
-
-const formatPrice = (value: number) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(value);
-
-const normalizeUnavailableDates = (
-  list: Array<string | UnavailableDate> | undefined
-) => {
-  if (!list) return [] as UnavailableDate[];
-  return list
-    .map((entry) =>
-      typeof entry === "string" ? { date: entry, reason: "Booked" } : entry
-    )
-    .filter((entry) => entry.date);
-};
-
-const toLabel = (dateString: string) => {
-  const date = new Date(`${dateString}T00:00:00`);
-  return date.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-  });
-};
-
-const buildMonthMatrix = (date: Date) => {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const first = new Date(year, month, 1);
-  const last = new Date(year, month + 1, 0);
-  const startDay = first.getDay();
-  const totalDays = last.getDate();
-  const cells: Array<string | null> = [];
-  for (let i = 0; i < startDay; i += 1) cells.push(null);
-  for (let day = 1; day <= totalDays; day += 1) {
-    const iso = new Date(year, month, day).toISOString().slice(0, 10);
-    cells.push(iso);
+async function fetchAllAdminProperties(): Promise<Property[]> {
+  const first = await getAdminProperties({ page: 1, pageSize: 100 });
+  const items = [...first.items];
+  for (let p = 2; p <= first.totalPages; p += 1) {
+    const next = await getAdminProperties({ page: p, pageSize: 100 });
+    items.push(...next.items);
   }
-  return { cells, year, month };
-};
-
-const getMonthLabel = (date: Date) =>
-  date.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
-
-function AvailabilityPreview({
-  unavailable,
-}: {
-  unavailable: UnavailableDate[];
-}) {
-  const [previewDate, setPreviewDate] = useState(new Date());
-  const { cells, year, month } = buildMonthMatrix(previewDate);
-
-  const blockedMap = new Map(
-    unavailable.map((entry) => [entry.date, entry.reason || "Booked"])
-  );
-
-  const getColor = (reason?: string) => {
-    if (!reason) return "bg-[#F8D0C4] text-[#7A2C22]";
-    if (reason === "Maintenance") return "bg-[#FAD9A7] text-[#7A4E1D]";
-    if (reason === "Owner blocked") return "bg-[#FFD1B8] text-[#7A3C1D]";
-    return "bg-[#F8D0C4] text-[#7A2C22]";
-  };
-
-  return (
-    <div className="rounded-2xl border border-[#F2E9E0] bg-white px-3 py-3">
-      <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9C8D80]">
-        <span>Preview</span>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setPreviewDate(new Date(year, month - 1, 1))}
-            className="rounded-full border border-[#E8DDD2] bg-white px-2 py-0.5 text-[10px]"
-          >
-            Prev
-          </button>
-          <span className="text-[10px] text-[#6D6258]">
-            {getMonthLabel(new Date(year, month, 1))}
-          </span>
-          <button
-            onClick={() => setPreviewDate(new Date(year, month + 1, 1))}
-            className="rounded-full border border-[#E8DDD2] bg-white px-2 py-0.5 text-[10px]"
-          >
-            Next
-          </button>
-        </div>
-      </div>
-
-      <div className="mt-2 grid grid-cols-7 gap-1 text-[10px] text-[#B2A79D]">
-        {["S", "M", "T", "W", "T", "F", "S"].map((day) => (
-          <span key={day} className="text-center">
-            {day}
-          </span>
-        ))}
-      </div>
-
-      <div className="mt-1 grid grid-cols-7 gap-1">
-        {cells.map((cell, index) => {
-          if (!cell) return <div key={`preview-empty-${index}`} />;
-          const day = new Date(`${cell}T00:00:00`).getDate();
-          const reason = blockedMap.get(cell);
-          const bg = reason ? getColor(reason) : "bg-[#F7F2EC] text-[#6D6258]";
-          return (
-            <div
-              key={cell}
-              className={`flex h-6 items-center justify-center rounded-md text-[10px] font-semibold ${bg}`}
-            >
-              {day}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+  return items;
 }
 
-const getNextUnavailable = (dates: UnavailableDate[]) => {
-  const today = new Date().toISOString().slice(0, 10);
-  const upcoming = dates
-    .map((d) => d.date)
-    .filter((d) => d >= today)
-    .sort();
-  return upcoming[0] ?? null;
-};
+async function fetchAllAdminReservations(): Promise<PropertyReservation[]> {
+  const first = await getAdminReservations({ page: 1, pageSize: 100 });
+  const items = [...first.items];
+  for (let p = 2; p <= first.totalPages; p += 1) {
+    const next = await getAdminReservations({ page: p, pageSize: 100 });
+    items.push(...next.items);
+  }
+  return items;
+}
 
-export default function AvailabilityPage() {
-  const [properties, setProperties] = useState<PropertyAvailability[]>([]);
+function AvailabilityManagementContent() {
+  const searchParams = useSearchParams();
+  const initialPropertyParam = searchParams.get("propertyId") ?? "all";
+
+  const [properties, setProperties] = useState<Property[]>([]);
+  const [reservations, setReservations] = useState<PropertyReservation[]>([]);
+  const [legacyDates, setLegacyDates] = useState<UnavailableDate[]>([]);
   const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [locationFilter, setLocationFilter] = useState("All");
-  const [dateFilter, setDateFilter] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const [activeProperty, setActiveProperty] = useState<PropertyAvailability | null>(null);
-  const [workingDates, setWorkingDates] = useState<UnavailableDate[]>([]);
-  const [calendarDate, setCalendarDate] = useState(new Date());
-  
-  const [reason, setReason] = useState<(typeof REASON_OPTIONS)[number]>("Booked");
-  const [customReason, setCustomReason] = useState("");
-  const [showBookingForm, setShowBookingForm] = useState(false);
-const [pendingDate, setPendingDate] = useState<string | null>(null);
+  const [filters, setFilters] = useState<AvailabilityListFilters>({
+    propertyId: initialPropertyParam || "all",
+    type: "all",
+    visibility: "active",
+    fromDate: "",
+    toDate: "",
+    search: "",
+  });
+  const [listPage, setListPage] = useState(1);
+  const [viewMode, setViewMode] = useState<"both" | "calendar" | "list">(
+    "both"
+  );
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
 
-const [guestName, setGuestName] = useState("");
-const [guestPhone, setGuestPhone] = useState("");
-const [bookingStatus, setBookingStatus] = useState<
-  "Confirmed" | "Pending" | "Checked-in"
->("Confirmed");
+  // Modals state
+  const [reservationModalOpen, setReservationModalOpen] = useState(false);
+  const [editingReservation, setEditingReservation] =
+    useState<PropertyReservation | null>(null);
+  const [quickStartDate, setQuickStartDate] = useState("");
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] =
+    useState<UnifiedAvailabilityItem | null>(null);
 
-  useEffect(() => {
-    const fetchProperties = async () => {
-      try {
-        const snapshot = await getDocs(collection(db, "properties"));
-        const data = snapshot.docs.map((docSnap) => {
-          const payload = docSnap.data() as PropertyAvailability;
-          return {
-            ...payload,
-            id: docSnap.id,
-          };
-        });
-        setProperties(data.length ? data : DEMO_PROPERTIES);
-      } catch (error) {
-        console.error(error);
-        setProperties(DEMO_PROPERTIES);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchProperties();
+  const loadAll = useCallback(async () => {
+    setError(null);
+    try {
+      const [allProps, allRes, allLegacy] = await Promise.all([
+        fetchAllAdminProperties(),
+        fetchAllAdminReservations(),
+        getAdminBlockedDates(),
+      ]);
+      setProperties(allProps);
+      setReservations(allRes);
+      setLegacyDates(allLegacy);
+    } catch (err) {
+      setError(
+        isServiceError(err)
+          ? err.userMessage
+          : "Failed to load availability and reservation data."
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const filteredProperties = useMemo(() => {
-    const normalizedQuery = query.trim().toLowerCase();
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
 
-    return properties.filter((property) => {
-      const matchesQuery =
-        !normalizedQuery ||
-        property.title.toLowerCase().includes(normalizedQuery) ||
-        property.location.toLowerCase().includes(normalizedQuery);
+  const today = getCurrentDateInTimeZone(DEFAULT_RESERVATION_TIMEZONE);
 
-      const matchesLocation =
-        locationFilter === "All" ||
-        property.location.toLowerCase().includes(locationFilter.toLowerCase());
-
-      const unavailable = normalizeUnavailableDates(property.unavailableDates);
-      const isFullyBlocked = property.availability === false;
-      const status = isFullyBlocked
-        ? "Fully Blocked"
-        : unavailable.length
-        ? "Partially Booked"
-        : "Available";
-
-      const matchesStatus = statusFilter === "All" || status === statusFilter;
-
-      const matchesDate =
-        !dateFilter ||
-        unavailable.some((entry) => entry.date === dateFilter);
-
-      return matchesQuery && matchesLocation && matchesStatus && matchesDate;
-    });
-  }, [properties, query, locationFilter, statusFilter, dateFilter]);
-
-  const openManageDates = (property: PropertyAvailability) => {
-    setActiveProperty(property);
-    setWorkingDates(normalizeUnavailableDates(property.unavailableDates));
-    
-  };
-
-  const closeManageDates = () => {
-    setActiveProperty(null);
-    
-  };
-
-  const applyDatesUpdate = async (nextDates: UnavailableDate[]) => {
-    if (!activeProperty) return;
-    const next = nextDates
-  .map((entry) => ({
-    date: entry.date,
-    reason: entry.reason || "Booked",
-    guestName: entry.guestName || "",
-    guestPhone: entry.guestPhone || "",
-    status: entry.status || "Confirmed",
-  }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-
-    try {
-      await updateDoc(doc(db, "properties", activeProperty.id), {
-        unavailableDates: next,
-      });
-      setProperties((prev) =>
-        prev.map((property) =>
-          property.id === activeProperty.id
-            ? { ...property, unavailableDates: next }
-            : property
-        )
-      );
-      setWorkingDates(next);
-    } catch (error) {
-      console.error(error);
-      setWorkingDates(next);
-    }
-  };
-
-  const toggleDate = (date: string) => {
-  const existing = workingDates.find(
-    (entry) => entry.date === date
+  const unifiedItems = useMemo(
+    () =>
+      buildUnifiedAvailabilityItems(
+        properties,
+        reservations,
+        legacyDates,
+        today
+      ),
+    [legacyDates, properties, reservations, today]
   );
 
-  // If already blocked → unblock directly
-  if (existing) {
-    const next = workingDates.filter(
-      (entry) => entry.date !== date
+  const summary = useMemo(
+    () => computeAvailabilitySummary(properties, unifiedItems, today),
+    [properties, today, unifiedItems]
+  );
+
+  // Calendar respects property/type/search filters while showing active & past stays (never cancelled)
+  const calendarItems = useMemo(
+    () =>
+      filterAvailabilityItems(unifiedItems, {
+        ...filters,
+        visibility: "all",
+      }).filter((item) => !item.isCancelled),
+    [filters, unifiedItems]
+  );
+
+  const filteredListItems = useMemo(
+    () => filterAvailabilityItems(unifiedItems, filters),
+    [filters, unifiedItems]
+  );
+
+  const totalListPages = Math.max(
+    1,
+    Math.ceil(filteredListItems.length / LIST_PAGE_SIZE)
+  );
+  const safeListPage = Math.min(listPage, totalListPages);
+  const pagedListItems = useMemo(() => {
+    const start = (safeListPage - 1) * LIST_PAGE_SIZE;
+    return filteredListItems.slice(start, start + LIST_PAGE_SIZE);
+  }, [filteredListItems, safeListPage]);
+
+  const updateFilter = <K extends keyof AvailabilityListFilters>(
+    key: K,
+    value: AvailabilityListFilters[K]
+  ) => {
+    setListPage(1);
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const resetFilters = () => {
+    setListPage(1);
+    setFilters({
+      propertyId: "all",
+      type: "all",
+      visibility: "active",
+      fromDate: "",
+      toDate: "",
+      search: "",
+    });
+  };
+
+  const openCreateReservation = (startDate: string = "") => {
+    setEditingReservation(null);
+    setQuickStartDate(startDate);
+    setReservationModalOpen(true);
+  };
+
+  const openBlockDates = (startDate: string = "") => {
+    setQuickStartDate(startDate);
+    setBlockModalOpen(true);
+  };
+
+  const handleReservationSaved = (
+    saved: PropertyReservation,
+    mode: "create" | "edit"
+  ) => {
+    setReservations((prev) => {
+      if (mode === "edit") {
+        return prev.map((r) => (r.id === saved.id ? saved : r));
+      }
+      return [...prev, saved];
+    });
+    setReservationModalOpen(false);
+    setEditingReservation(null);
+    setSelectedItem(null);
+    setNotice(
+      mode === "create"
+        ? `Confirmed reservation created for ${
+            saved.guestName || "guest"
+          }. Dates are now blocked automatically.`
+        : `Reservation updated for ${saved.guestName || "guest"}.`
     );
+  };
 
-    applyDatesUpdate(next);
-    return;
-  }
+  const handleBlockCreated = (created: PropertyReservation) => {
+    setReservations((prev) => [...prev, created]);
+    setBlockModalOpen(false);
+    setNotice(
+      `Dates blocked (${created.reason || "Administrative block"}). Visitors cannot book this period.`
+    );
+  };
 
-  // Open booking form instead of direct block
-  setPendingDate(date);
-  setShowBookingForm(true);
-};
+  const handleReservationCancelled = (updated: PropertyReservation) => {
+    setReservations((prev) =>
+      prev.map((r) => (r.id === updated.id ? updated : r))
+    );
+    setSelectedItem(null);
+    setNotice(
+      updated.source === "admin_block"
+        ? "Administrative block removed and dates released."
+        : `Reservation for ${
+            updated.guestName || "guest"
+          } has been cancelled and its dates released.`
+    );
+  };
 
-const saveBookingDate = () => {
-  if (!pendingDate) return;
-if (!guestName.trim()) {
-  alert("Please enter guest name");
-  return;
-}
-  const appliedReason =
-    reason === "Custom"
-      ? customReason || "Custom"
-      : reason;
+  const handleLegacyUpdated = (updated: UnavailableDate) => {
+    setLegacyDates((prev) =>
+      prev.map((d) => (d.id === updated.id ? updated : d))
+    );
+    setSelectedItem(null);
+    setNotice("Legacy blocked-date record updated.");
+  };
 
-  const next = [
-    ...workingDates,
-    {
-      date: pendingDate,
-      reason: appliedReason,
-      guestName,
-      guestPhone,
-      status: bookingStatus,
-    },
-  ];
+  const handleLegacyDeleted = (recordId: string) => {
+    setLegacyDates((prev) => prev.filter((d) => d.id !== recordId));
+    setSelectedItem(null);
+    setNotice("Legacy blocked-date record removed and date released.");
+  };
 
-  applyDatesUpdate(next);
-
-  setShowBookingForm(false);
-  setPendingDate(null);
-
-  setGuestName("");
-  setGuestPhone("");
-  setBookingStatus("Confirmed");
-};
-
-  const handleSelectDate = (date: string) => {
-  toggleDate(date);
-};
-
-    
-
-  
-  
-
-  const { cells, year, month } = buildMonthMatrix(calendarDate);
+  const activePropertyParam =
+    filters.propertyId !== "all" ? filters.propertyId : "";
 
   return (
-    <div className="min-h-screen">
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <div className="rounded-3xl border border-[#EFE7DE] bg-[rgba(255,255,255,0.85)] p-6 shadow-[0_24px_70px_rgba(34,24,16,0.10)] sm:p-10" style={{ background: PALETTE.base }}>
-          <div className="max-w-3xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.34em] text-[#B97B5B]">Admin Control</p>
-            <h1 className="mt-3 text-3xl sm:text-4xl font-semibold tracking-[-0.02em] text-[#1C1917]">
-              Manage Availability
-            </h1>
-            <p className="mt-3 text-sm sm:text-base text-[#6D6258]">
-              Block dates, manage bookings, and control property availability.
-            </p>
-          </div>
-        </div>
-
-        {/* Filters */}
-        <div className="mt-8 rounded-3xl border border-[#EFE7DE] bg-white/80 p-4 shadow-[0_16px_40px_rgba(28,25,23,0.08)] backdrop-blur sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label className="text-xs font-semibold uppercase tracking-[0.18em] text-[#9C8D80]">Search</label>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search property"
-                className="mt-2 w-full rounded-2xl border border-[#E8DDD2] bg-[#FCF7F0] px-4 py-3 text-sm text-[#2E2A26] shadow-sm focus:outline-none focus:ring-2 focus:ring-[#E07B54]/40"
-              />
-            </div>
-            <div className="w-full sm:w-44">
-              <label className="text-xs font-semibold uppercase tracking-[0.18em] text-[#9C8D80]">Status</label>
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-                className="mt-2 w-full rounded-2xl border border-[#E8DDD2] bg-[#FCF7F0] px-3 py-3 text-sm text-[#2E2A26]"
-              >
-                {STATUS_OPTIONS.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </div>
-            <div className="w-full sm:w-44">
-              <label className="text-xs font-semibold uppercase tracking-[0.18em] text-[#9C8D80]">Location</label>
-              <select
-                value={locationFilter}
-                onChange={(event) => setLocationFilter(event.target.value)}
-                className="mt-2 w-full rounded-2xl border border-[#E8DDD2] bg-[#FCF7F0] px-3 py-3 text-sm text-[#2E2A26]"
-              >
-                {LOCATION_OPTIONS.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </div>
-            <div className="w-full sm:w-44">
-              <label className="text-xs font-semibold uppercase tracking-[0.18em] text-[#9C8D80]">Date</label>
-              <input
-                type="date"
-                value={dateFilter}
-                onChange={(event) => setDateFilter(event.target.value)}
-                className="mt-2 w-full rounded-2xl border border-[#E8DDD2] bg-[#FCF7F0] px-3 py-3 text-sm text-[#2E2A26]"
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Cards */}
-        <div className="mt-8 grid gap-4 lg:gap-5">
-          {loading ? (
-            <div className="rounded-3xl border border-[#EFE7DE] bg-white p-6 shadow-[0_20px_50px_rgba(28,25,23,0.08)]">
-              <div className="h-6 w-48 rounded-full bg-[#EDE5DB] animate-pulse" />
-              <div className="mt-6 h-20 rounded-2xl bg-[#F4ECE3] animate-pulse" />
-            </div>
-          ) : filteredProperties.length ? (
-            filteredProperties.map((property) => {
-              const unavailable = normalizeUnavailableDates(property.unavailableDates);
-              const nextUnavailable = getNextUnavailable(unavailable);
-              const status = property.availability === false
-                ? "Fully Blocked"
-                : unavailable.length
-                ? "Partially Booked"
-                : "Available";
-
-              return (
-                <div
-                  key={property.id}
-                  className="flex flex-col gap-4 rounded-3xl border border-[#EFE7DE] bg-white/90 p-4 shadow-[0_18px_42px_rgba(28,25,23,0.08)] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:p-6"
-                >
-                  <div className="flex flex-1 items-center gap-4">
-                    <div className="relative h-20 w-20 overflow-hidden rounded-2xl bg-[#F4ECE3] shadow-inner">
-                      {property.images?.[0] ? (
-                        <Image
-                          src={property.images[0]}
-                          alt={property.title}
-                          fill
-                          sizes="80px"
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="h-full w-full" style={{ background: PALETTE.tint }} />
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-lg font-semibold text-[#1C1917]">{property.title}</p>
-                      <p className="text-sm text-[#6D6258]">{property.location}</p>
-                      <p className="text-sm font-semibold text-[#B65D34]">{formatPrice(property.price)} / night</p>
-                    </div>
-                  </div>
-
-                  <div className="flex-1 rounded-2xl border border-[#F2E9E0] bg-[#FCF7F0] px-4 py-3 text-sm text-[#4B4036]">
-                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9C8D80]">Availability</p>
-                    <p className="mt-2 text-sm font-semibold text-[#1C1917]">{status}</p>
-                    <p className="mt-1 text-xs text-[#6D6258]">
-                      {unavailable.length
-                        ? `${unavailable.length} blocked dates`
-                        : "Fully available"}
-                    </p>
-                    {nextUnavailable && (
-                      <p className="mt-1 text-xs text-[#6D6258]">
-                        Next unavailable: {toLabel(nextUnavailable)}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="w-full sm:w-[240px]">
-                    <AvailabilityPreview unavailable={unavailable} />
-                  </div>
-
-                  <div className="flex flex-col gap-2 sm:items-end">
-                    <button
-                      onClick={() => openManageDates(property)}
-                      className="rounded-full border border-[#E8DDD2] bg-white px-5 py-2 text-sm font-semibold text-[#1C1917] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                    >
-                      Manage Dates
-                    </button>
-                    <button
-                      onClick={() => openManageDates(property)}
-                      className="rounded-full bg-[#1C1917] px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5"
-                    >
-                      View Calendar
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="rounded-3xl border border-[#EFE7DE] bg-white p-6 text-center text-sm text-[#6D6258]">
-              No properties match these filters yet.
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Manage dates panel */}
-      {activeProperty && (
-        <div className="fixed inset-0 z-50">
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={closeManageDates}
-          />
-          <div
-            className="fixed bottom-0 left-0 right-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white px-6 pb-8 pt-6 shadow-[0_-16px_40px_rgba(28,25,23,0.25)] sm:right-0 sm:top-0 sm:h-full sm:w-[440px] sm:max-h-none sm:rounded-none"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-[#B97B5B]">Availability</p>
-                <h2 className="mt-2 text-2xl font-semibold text-[#1C1917]">{activeProperty.title}</h2>
-                <p className="text-sm text-[#6D6258]">{activeProperty.location}</p>
-              </div>
-              <button
-                onClick={closeManageDates}
-                className="h-9 w-9 rounded-full border border-[#E8DDD2] bg-white text-sm"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-6 rounded-2xl border border-[#EFE7DE] bg-[#FCF7F0] p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#9C8D80]">Calendar</p>
-                  <p className="mt-1 text-base font-semibold text-[#1C1917]">
-                    {new Date(year, month).toLocaleDateString("en-IN", {
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setCalendarDate(new Date(year, month - 1, 1))}
-                    className="rounded-full border border-[#E8DDD2] bg-white px-3 py-1 text-xs"
-                  >
-                    Prev
-                  </button>
-                  <button
-                    onClick={() => setCalendarDate(new Date(year, month + 1, 1))}
-                    className="rounded-full border border-[#E8DDD2] bg-white px-3 py-1 text-xs"
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-4 grid grid-cols-7 gap-2 text-center text-xs text-[#9C8D80]">
-                {["S", "M", "T", "W", "T", "F", "S"].map((day) => (
-                  <span key={day}>{day}</span>
-                ))}
-              </div>
-
-              <div className="mt-2 grid grid-cols-7 gap-2">
-                {cells.map((cell, index) => {
-                  if (!cell) {
-                    return <div key={`empty-${index}`} />;
-                  }
-                  const blocked = workingDates.find((entry) => entry.date === cell);
-                  
-                  const badge = blocked ? "blocked" : "available";
-                  const background = blocked
-                    ? "bg-[#F8D0C4] text-[#7A2C22]"
-                    : "bg-white text-[#1C1917]";
-                  
-
-                  return (
-                    <button
-                      key={cell}
-                      onClick={() => handleSelectDate(cell)}
-                      className={`h-10 rounded-xl border border-[#EDE5DB] text-xs font-semibold transition hover:scale-[1.03] ${background}`}
-                    >
-                      {new Date(`${cell}T00:00:00`).getDate()}
-                      {badge === "blocked" && (
-  <span className="block text-[9px] font-medium text-[#7A2C22] truncate px-1">
-    {blocked?.guestName || "Blocked"}
-  </span>
-)}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-                        {showBookingForm && (
-  <div className="mt-6 rounded-2xl border border-[#EFE7DE] bg-[#FCF7F0] p-4">
-    <div className="flex items-center justify-between">
-  <div>
-    <h3 className="text-sm font-semibold text-[#1C1917]">
-      Add Booking Details
-    </h3>
-
-    {pendingDate && (
-      <p className="mt-1 text-xs text-[#6D6258]">
-        Selected date:
-        <span className="ml-1 font-semibold text-[#B65D34]">
-          {toLabel(pendingDate)}
-        </span>
-      </p>
-    )}
-  </div>
-
-  
-</div>
-
-    <div className="mt-4 grid gap-3">
-      <input
-        value={guestName}
-        onChange={(e) => setGuestName(e.target.value)}
-        placeholder="Guest name"
-        className="w-full rounded-xl border border-[#E8DDD2] bg-white px-3 py-2 text-sm"
-      />
-      <input
-  type="tel"
-  value={guestPhone}
-  onChange={(e) => setGuestPhone(e.target.value)}
-  placeholder="Guest phone number"
-  className="w-full rounded-xl border border-[#E8DDD2] bg-white px-3 py-2 text-sm"
-/>
-
-      <select
-        value={bookingStatus}
-        onChange={(e) =>
-          setBookingStatus(
-            e.target.value as
-              | "Confirmed"
-              | "Pending"
-              | "Checked-in"
-          )
+    <div>
+      <PageHeader
+        title="Availability & Reservations"
+        description="Manage confirmed guest reservations, administrative date blocks, and legacy day blocks across all properties."
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => openBlockDates("")}
+              disabled={properties.length === 0}
+              className={secondaryButton}
+            >
+              Block Dates
+            </button>
+            <button
+              type="button"
+              onClick={() => openCreateReservation("")}
+              disabled={properties.length === 0}
+              className={primaryButton}
+            >
+              + Add Manual Reservation
+            </button>
+          </>
         }
-        className="w-full rounded-xl border border-[#E8DDD2] bg-white px-3 py-2 text-sm"
-      >
-        <option>Confirmed</option>
-        <option>Pending</option>
-        <option>Checked-in</option>
-      </select>
+      />
 
-      <div className="flex gap-2">
-        <button
-          onClick={saveBookingDate}
-          className="rounded-full bg-[#E07B54] px-4 py-2 text-xs font-semibold text-white"
-        >
-          Save Booking
-        </button>
-
-        <button
-          onClick={() => {
-  setShowBookingForm(false);
-  setPendingDate(null);
-  setGuestName("");
-  setBookingStatus("Confirmed");
-}}
-          className="rounded-full border border-[#E8DDD2] bg-white px-4 py-2 text-xs font-semibold"
-        >
-          Cancel
-        </button>
-      </div>
-    </div>
-  </div>
-)}
-
-            <div className="mt-6 rounded-2xl border border-[#EFE7DE] bg-white p-4">
-              <h3 className="text-sm font-semibold text-[#1C1917]">Upcoming Bookings</h3>
-              <div className="mt-3 space-y-3">
-                {workingDates.map((booking, index) => (
-                  <div
-                    key={`${booking.date}-${index}`}
-                    className="flex items-center justify-between rounded-2xl border border-[#EDE5DB] bg-[#FCF7F0] px-4 py-3"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-full bg-[#E8DDD2]" />
-                      <div>
-                        <p className="text-sm font-semibold text-[#1C1917]">
-                          {booking.guestName || "Guest"}
-                        </p>
-                        <div className="mt-1 space-y-0.5">
-  <p className="text-xs text-[#6D6258]">
-    {toLabel(booking.date)}
-  </p>
-
-  {booking.guestPhone && (
-    <p className="text-xs font-medium text-[#B65D34]">
-      {booking.guestPhone}
-    </p>
-  )}
-</div>
-                      </div>
-                    </div>
-                    <span
-                      className={`rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] ${
-                        booking.status === "Confirmed"
-                          ? "bg-[#E6F4EA] text-[#2E7D32]"
-                          : booking.status === "Pending"
-                          ? "bg-[#FFF4EC] text-[#B65D34]"
-                          : "bg-[#EAF0FF] text-[#3B5FCC]"
-                      }`}
-                    >
-                      {booking.status}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+      {error && (
+        <div className="mb-4">
+          <InlineAlert tone="error">
+            {error}{" "}
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              className="font-semibold underline"
+            >
+              Retry
+            </button>
+          </InlineAlert>
         </div>
       )}
+
+      {notice && (
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex-1">
+            <InlineAlert tone="success">{notice}</InlineAlert>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="text-xs text-neutral-500 hover:underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Summary metrics */}
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
+        <Panel className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            Upcoming Confirmed Reservations
+          </p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-neutral-900">
+            {loading ? "—" : summary.upcomingConfirmedReservations}
+          </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Active & upcoming guest stays (excludes cancelled)
+          </p>
+        </Panel>
+
+        <Panel className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            Active Date Blocks
+          </p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-neutral-900">
+            {loading ? "—" : summary.activeDateBlocks}
+          </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Maintenance / owner blocks ({summary.legacyBlockedDatesCount} legacy
+            day block{summary.legacyBlockedDatesCount === 1 ? "" : "s"})
+          </p>
+        </Panel>
+
+        <Panel className="p-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-neutral-500">
+            Currently Unavailable Properties
+          </p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-neutral-900">
+            {loading ? "—" : summary.currentlyUnavailableProperties}
+          </p>
+          <p className="mt-1 text-xs text-neutral-500">
+            Global unavailable toggle or occupied today
+          </p>
+        </Panel>
+      </div>
+
+      {/* Filters & View Switch */}
+      <Panel className="mb-6 p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="lg:col-span-2">
+            <label
+              htmlFor="avail-search"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              Search property or guest
+            </label>
+            <input
+              id="avail-search"
+              type="search"
+              value={filters.search}
+              onChange={(e) => updateFilter("search", e.target.value)}
+              placeholder="Property name, guest name, phone, reason…"
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="avail-property"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              Property
+            </label>
+            <select
+              id="avail-property"
+              value={filters.propertyId}
+              onChange={(e) => updateFilter("propertyId", e.target.value)}
+              className={inputClass}
+            >
+              <option value="all">All properties ({properties.length})</option>
+              {properties.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="avail-type"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              Entry type
+            </label>
+            <select
+              id="avail-type"
+              value={filters.type}
+              onChange={(e) =>
+                updateFilter(
+                  "type",
+                  e.target.value as AvailabilityListFilters["type"]
+                )
+              }
+              className={inputClass}
+            >
+              <option value="all">All types</option>
+              <option value="reservation">Guest Reservations</option>
+              <option value="admin_block">Admin Date Blocks</option>
+              <option value="legacy_block">Legacy Day Blocks</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="avail-visibility"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              Status view
+            </label>
+            <select
+              id="avail-visibility"
+              value={filters.visibility}
+              onChange={(e) =>
+                updateFilter(
+                  "visibility",
+                  e.target.value as AvailabilityListFilters["visibility"]
+                )
+              }
+              className={inputClass}
+            >
+              <option value="active">Active & Upcoming</option>
+              <option value="cancelled">Cancelled History</option>
+              <option value="past">Completed / Past</option>
+              <option value="all">All Records</option>
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="avail-view-mode"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              Display
+            </label>
+            <select
+              id="avail-view-mode"
+              value={viewMode}
+              onChange={(e) =>
+                setViewMode(e.target.value as "both" | "calendar" | "list")
+              }
+              className={inputClass}
+            >
+              <option value="both">Calendar & List</option>
+              <option value="calendar">Calendar Only</option>
+              <option value="list">List Only</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-end gap-3 border-t border-neutral-100 pt-3">
+          <div className="w-44">
+            <label
+              htmlFor="avail-from"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              From date
+            </label>
+            <input
+              id="avail-from"
+              type="date"
+              value={filters.fromDate}
+              onChange={(e) => updateFilter("fromDate", e.target.value)}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="w-44">
+            <label
+              htmlFor="avail-to"
+              className="mb-1 block text-xs font-medium text-neutral-600"
+            >
+              To date
+            </label>
+            <input
+              id="avail-to"
+              type="date"
+              value={filters.toDate}
+              onChange={(e) => updateFilter("toDate", e.target.value)}
+              className={inputClass}
+            />
+          </div>
+
+          {(filters.propertyId !== "all" ||
+            filters.type !== "all" ||
+            filters.visibility !== "active" ||
+            filters.fromDate ||
+            filters.toDate ||
+            filters.search) && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className={secondaryButton}
+            >
+              Reset filters
+            </button>
+          )}
+        </div>
+      </Panel>
+
+      {loading ? (
+        <Panel className="p-6">
+          <div className="space-y-3">
+            <div className="h-5 w-48 animate-pulse rounded bg-neutral-200" />
+            <div className="h-24 animate-pulse rounded bg-neutral-100" />
+          </div>
+        </Panel>
+      ) : properties.length === 0 ? (
+        <EmptyState
+          title="No properties created yet"
+          description="Create your first property before adding manual reservations or blocking dates."
+          action={
+            <Link href="/admin/add-property" className={primaryButton}>
+              Add property
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-6">
+          {(viewMode === "both" || viewMode === "calendar") && (
+            <AvailabilityCalendar
+              monthDate={calendarMonth}
+              items={calendarItems}
+              onMonthChange={setCalendarMonth}
+              onSelectItem={setSelectedItem}
+              onQuickCreateReservation={(date) => openCreateReservation(date)}
+              onQuickBlockDates={(date) => openBlockDates(date)}
+            />
+          )}
+
+          {(viewMode === "both" || viewMode === "list") && (
+            <section aria-labelledby="availability-list-heading">
+              <div className="mb-2 flex items-center justify-between">
+                <h2
+                  id="availability-list-heading"
+                  className="text-sm font-semibold text-neutral-900"
+                >
+                  Reservations & Date Blocks ({filteredListItems.length})
+                </h2>
+              </div>
+
+              {pagedListItems.length === 0 ? (
+                <EmptyState
+                  title="No matching reservations or blocks"
+                  description="Adjust your filters or add a new confirmed reservation or date block."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => openCreateReservation("")}
+                      className={primaryButton}
+                    >
+                      + Add Manual Reservation
+                    </button>
+                  }
+                />
+              ) : (
+                <Panel>
+                  <ul className="divide-y divide-neutral-100">
+                    {pagedListItems.map((item) => (
+                      <li
+                        key={`${item.kind}-${item.id}`}
+                        className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {item.kind === "reservation" && (
+                              <StatusBadge
+                                tone={
+                                  item.isCancelled ? "negative" : "positive"
+                                }
+                              >
+                                {item.isCancelled
+                                  ? "Cancelled Reservation"
+                                  : "Confirmed Reservation"}
+                              </StatusBadge>
+                            )}
+                            {item.kind === "admin_block" && (
+                              <StatusBadge
+                                tone={item.isCancelled ? "neutral" : "warning"}
+                              >
+                                {item.isCancelled
+                                  ? "Removed Block"
+                                  : "Admin Date Block"}
+                              </StatusBadge>
+                            )}
+                            {item.kind === "legacy_block" && (
+                              <StatusBadge tone="neutral">
+                                Legacy Day Block
+                              </StatusBadge>
+                            )}
+                            <span className="text-sm font-semibold text-neutral-900">
+                              {item.propertyTitle}
+                            </span>
+                            {item.propertyLocation && (
+                              <span className="text-xs text-neutral-500">
+                                · {item.propertyLocation}
+                              </span>
+                            )}
+                          </div>
+
+                          {item.kind === "reservation" && (
+                            <div className="mt-1.5 space-y-0.5 text-xs text-neutral-600">
+                              <p>
+                                <strong className="text-neutral-900">
+                                  {item.reservation.guestName || "Guest"}
+                                </strong>
+                                {item.reservation.guestPhone
+                                  ? ` · ${item.reservation.guestPhone}`
+                                  : ""}
+                                {" · "}
+                                {formatShortDisplayDate(item.checkInDate)} →{" "}
+                                {formatShortDisplayDate(item.checkOutDate)} (
+                                {item.nights} night
+                                {item.nights === 1 ? "" : "s"})
+                              </p>
+                              <p className="text-neutral-500">
+                                Status: {item.reservation.status} · Created{" "}
+                                {new Date(
+                                  item.reservation.createdAt
+                                ).toLocaleDateString("en-IN", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  year: "numeric",
+                                })}
+                                {item.reservation.reason
+                                  ? ` · ${item.reservation.reason}`
+                                  : ""}
+                              </p>
+                            </div>
+                          )}
+
+                          {item.kind === "admin_block" && (
+                            <div className="mt-1.5 space-y-0.5 text-xs text-neutral-600">
+                              <p>
+                                <strong className="text-neutral-900">
+                                  {item.reservation.reason ||
+                                    "Administrative Block"}
+                                </strong>{" "}
+                                · Administrative Block ·{" "}
+                                {formatShortDisplayDate(item.checkInDate)} →{" "}
+                                {formatShortDisplayDate(item.checkOutDate)} (
+                                {item.nights} night
+                                {item.nights === 1 ? "" : "s"})
+                              </p>
+                              {item.reservation.notes && (
+                                <p className="truncate text-neutral-500">
+                                  Notes: {item.reservation.notes}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {item.kind === "legacy_block" && (
+                            <div className="mt-1.5 space-y-0.5 text-xs text-neutral-600">
+                              <p>
+                                <strong className="text-neutral-900">
+                                  {item.legacyRecord.guestName ||
+                                    item.legacyRecord.reason}
+                                </strong>
+                                {item.legacyRecord.guestPhone
+                                  ? ` · ${item.legacyRecord.guestPhone}`
+                                  : ""}
+                                {" · "}
+                                {formatShortDisplayDate(item.checkInDate)} (1
+                                legacy day) · {item.legacyRecord.reason} ·{" "}
+                                {item.legacyRecord.status}
+                              </p>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedItem(item)}
+                            className={secondaryButton}
+                          >
+                            View
+                          </button>
+
+                          {item.kind === "reservation" && !item.isCancelled && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingReservation(item.reservation);
+                                  setReservationModalOpen(true);
+                                }}
+                                className={secondaryButton}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedItem(item)}
+                                className={dangerButton}
+                              >
+                                Cancel Reservation
+                              </button>
+                            </>
+                          )}
+
+                          {item.kind === "admin_block" && !item.isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedItem(item)}
+                              className={dangerButton}
+                            >
+                              Remove Block
+                            </button>
+                          )}
+
+                          {item.kind === "legacy_block" && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedItem(item)}
+                              className={dangerButton}
+                            >
+                              Remove Legacy Block
+                            </button>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </Panel>
+              )}
+
+              {totalListPages > 1 && (
+                <div className="mt-4 flex items-center justify-between">
+                  <p className="text-xs text-neutral-500">
+                    Page {safeListPage} of {totalListPages}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={safeListPage <= 1}
+                      onClick={() =>
+                        setListPage((p) => Math.max(1, p - 1))
+                      }
+                      className={secondaryButton}
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      disabled={safeListPage >= totalListPages}
+                      onClick={() =>
+                        setListPage((p) => Math.min(totalListPages, p + 1))
+                      }
+                      className={secondaryButton}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+
+      <ReservationFormModal
+        open={reservationModalOpen}
+        properties={properties}
+        editingReservation={editingReservation}
+        defaultPropertyId={activePropertyParam}
+        defaultCheckInDate={quickStartDate}
+        onClose={() => {
+          setReservationModalOpen(false);
+          setEditingReservation(null);
+        }}
+        onSaved={handleReservationSaved}
+      />
+
+      <BlockDatesModal
+        open={blockModalOpen}
+        properties={properties}
+        defaultPropertyId={activePropertyParam}
+        defaultStartDate={quickStartDate}
+        onClose={() => setBlockModalOpen(false)}
+        onCreated={handleBlockCreated}
+      />
+
+      <AvailabilityDetailModal
+        item={selectedItem}
+        onClose={() => setSelectedItem(null)}
+        onEditReservation={(reservation) => {
+          setSelectedItem(null);
+          setEditingReservation(reservation);
+          setReservationModalOpen(true);
+        }}
+        onReservationCancelled={handleReservationCancelled}
+        onLegacyUpdated={handleLegacyUpdated}
+        onLegacyDeleted={handleLegacyDeleted}
+      />
     </div>
+  );
+}
+
+export default function AvailabilityPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-lg border border-neutral-200 bg-white p-6 text-sm text-neutral-500">
+          Loading availability…
+        </div>
+      }
+    >
+      <AvailabilityManagementContent />
+    </Suspense>
   );
 }

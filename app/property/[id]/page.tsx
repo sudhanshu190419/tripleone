@@ -1,106 +1,205 @@
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import PropertyGallery from "@/components/property/PropertyGallery";
+import PropertyPanoramaTrigger from "@/components/property/PropertyPanoramaTrigger";
 import PropertyInfo from "@/components/property/PropertyInfo";
 import BookingCard from "@/components/property/BookingCard";
-import { notFound } from "next/navigation";
+import PropertyLocationCard from "@/components/property/PropertyLocationCard";
+import PropertySidebarWidgets from "@/components/property/PropertySidebarWidgets";
+import SimilarStaysSection from "@/components/property/SimilarStaysSection";
+import Footer from "@/components/layout/Footer";
+import { getPropertyPanorama } from "@/lib/config/property-panoramas";
+import { createClient } from "@/lib/supabase/server";
+import { getPropertyAvailability } from "@/lib/services/availability";
+import { getProperties, getPropertyById } from "@/lib/services/properties";
+import type { PropertyAvailabilitySummary } from "@/lib/types/domain";
+import {
+  parseSearchQueryParams,
+  serializeSearchQueryParams,
+  type SearchDateSelection,
+} from "@/lib/utils/search-filters";
 
-interface Property {
-  id: string;
-  title: string;
-  location: string;
-  category: string;
-  price: number;
-  rating: number;
-  description: string;
-  images: string[];
-  phone: string;
-  email: string;
-  address: string;
-  checkIn: string;
-  checkOut: string;
-  amenities: string[];
-  availability: boolean;
-}
+export const dynamic = "force-dynamic";
 
 export default async function PropertyPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { id } = await params;
-  const docRef = doc(db, "properties", id);
-  const docSnap = await getDoc(docRef);
+  const [{ id }, rawSearchParams] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve({}),
+  ]);
+  const supabase = await createClient();
+  const property = await getPropertyById(id, supabase);
 
-  if (!docSnap.exists()) {
+  if (!property) {
     notFound();
   }
 
-  const data = docSnap.data();
+  const parsedQuery = parseSearchQueryParams(rawSearchParams);
+  const searchDates: SearchDateSelection = {
+    checkIn: parsedQuery.filters.checkIn,
+    checkOut: parsedQuery.filters.checkOut,
+    date: parsedQuery.filters.date,
+  };
 
-if (!data) notFound();
+  let initialAvailability: PropertyAvailabilitySummary | null = null;
+  let initialAvailabilityError: string | null = parsedQuery.validationError;
 
-// Create the object and ensure it matches the Property interface
-const property: Property = {
-  id: docSnap.id,
-  title: data.title ?? "",
-  location: data.location ?? "",
-  category: data.category ?? "",
-  price: Number(data.price ?? 0),
-  rating: Number(data.rating ?? 0),
-  description: data.description ?? "",
-  images: data.images ?? [],
-  phone: data.phone ?? "",
-  email: data.email ?? "",
-  address: data.address ?? "",
-  checkIn: data.checkIn ?? "",
-  checkOut: data.checkOut ?? "",
-  amenities: data.amenities ?? [],
-  availability: !!data.availability,
-  // This satisfies the "Plain Object" requirement for Next.js
-  createdAt: data.createdAt?.toDate 
-    ? data.createdAt.toDate().toISOString() 
-    : new Date().toISOString(),
-} as any;
+  if (!initialAvailabilityError) {
+    try {
+      initialAvailability = await getPropertyAvailability(
+        property.id,
+        supabase,
+        {
+          ...searchDates,
+          requireDates: true,
+        }
+      );
+    } catch (error) {
+      console.error("PropertyPage availability check failed:", error);
+      initialAvailabilityError =
+        "Unable to verify availability right now. Please try again.";
+    }
+  }
+
+  const exploreQuery = serializeSearchQueryParams({
+    type: null,
+    location: null,
+    date: searchDates.date ?? null,
+    checkIn: searchDates.checkIn ?? null,
+    checkOut: searchDates.checkOut ?? null,
+    budget: null,
+    availability: null,
+    sort: null,
+  });
+  const locationSearchQuery = serializeSearchQueryParams({
+    type: null,
+    location: property.location,
+    date: searchDates.date ?? null,
+    checkIn: searchDates.checkIn ?? null,
+    checkOut: searchDates.checkOut ?? null,
+    budget: null,
+    availability: null,
+    sort: null,
+  });
+
+  // Fetch similar published stays cleanly without failing the page if secondary query returns empty
+  let similarProperties: Awaited<ReturnType<typeof getProperties>>["items"] = [];
+  try {
+    const cityRes = await getProperties(
+      {
+        location: property.location,
+        page: 1,
+        pageSize: 8,
+        sort: "Top rated",
+      },
+      supabase
+    );
+    const sameCityFiltered = cityRes.items.filter((item) => item.id !== property.id);
+
+    if (sameCityFiltered.length >= 4) {
+      similarProperties = sameCityFiltered.slice(0, 8);
+    } else {
+      const fallbackRes = await getProperties(
+        { page: 1, pageSize: 8, sort: "Top rated" },
+        supabase
+      );
+      const seen = new Set(sameCityFiltered.map((item) => item.id));
+      seen.add(property.id);
+      similarProperties = [
+        ...sameCityFiltered,
+        ...fallbackRes.items.filter((item) => !seen.has(item.id)),
+      ].slice(0, 8);
+    }
+  } catch (err) {
+    console.error("Failed to fetch similar properties:", err);
+  }
+
+  const panoramaConfig = getPropertyPanorama(property.id);
 
   return (
-    <main className="bg-white text-neutral-900 min-h-screen pt-[72px] sm:pt-[90px]">
-      <div className="max-w-[1120px] mx-auto px-4 sm:px-5 py-6 sm:py-8">
+    <main className="min-h-screen bg-[#FAF7F2] pt-[80px] text-[#17231C]">
+      <div className="mx-auto max-w-[1220px] px-4 pt-6 sm:px-6 sm:pt-8">
+        {/* Existing Top 3 Images Gallery — Preserved Unchanged */}
         <PropertyGallery images={property.images || []} />
 
-        <div className="mb-6 sm:mb-8">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-full border border-[#EBDCCF] bg-[#FFF7F2] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-[#B65D34]">
-              {property.category || "Property"}
-            </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-medium text-neutral-600 shadow-[0_8px_20px_rgba(0,0,0,0.04)]">
-              <svg className="h-3.5 w-3.5 text-[#D86A3A]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z" />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.7" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-              </svg>
-              {property.location}
-            </span>
-          </div>
+        {panoramaConfig && (
+          <PropertyPanoramaTrigger
+            panorama={panoramaConfig}
+            propertyTitle={property.title}
+            propertyLocation={property.location}
+          />
+        )}
 
-          <h1 className="max-w-3xl text-[clamp(2.1rem,4.2vw,3.7rem)] font-semibold tracking-[-0.05em] leading-[0.95] text-neutral-950">
-            {property.title}
-          </h1>
+        {/* Breadcrumb */}
+        <nav
+          aria-label="Breadcrumb"
+          className="mb-3 flex flex-wrap items-center gap-1.5 text-[12px] font-medium text-[#6B645C]"
+        >
+          <Link
+            href={exploreQuery ? `/search?${exploreQuery}` : "/search"}
+            className="hover:text-[#15452D] transition-colors"
+          >
+            Explore
+          </Link>
+          <ChevronRight size={13} aria-hidden="true" />
+          <Link
+            href={`/search?${locationSearchQuery}`}
+            className="hover:text-[#15452D] transition-colors"
+          >
+            {property.location}
+          </Link>
+          <ChevronRight size={13} aria-hidden="true" />
+          <span className="truncate font-semibold text-[#17231C]">{property.title}</span>
+        </nav>
 
-          <div className="mt-4 h-px w-16 bg-gradient-to-r from-[#D86A3A] to-transparent" />
+        {/* Mobile Booking Card above fold on small screens */}
+        <div className="mb-7 block lg:hidden">
+          <BookingCard
+            key={`mobile-${property.id}-${searchDates.checkIn ?? ""}-${searchDates.checkOut ?? ""}-${searchDates.date ?? ""}`}
+            property={property}
+            searchDates={searchDates}
+            initialAvailability={initialAvailability}
+            initialAvailabilityError={initialAvailabilityError}
+          />
         </div>
 
-        <div className="block lg:hidden mb-8">
-          <BookingCard property={property} />
-        </div>
-
-        <div className="grid gap-8 lg:grid-cols-[2fr_1fr] lg:gap-14">
+        {/* Main 2-Column Layout */}
+        <div className="grid items-start gap-8 lg:grid-cols-[1.68fr_1fr] lg:gap-10">
           <PropertyInfo property={property} />
 
-          <div className="hidden lg:block sticky top-8 h-fit">
-            <BookingCard property={property} />
-          </div>
+          <aside className="min-w-0 lg:sticky lg:top-24">
+            <div className="hidden lg:block">
+              <BookingCard
+                key={`desktop-${property.id}-${searchDates.checkIn ?? ""}-${searchDates.checkOut ?? ""}-${searchDates.date ?? ""}`}
+                property={property}
+                searchDates={searchDates}
+                initialAvailability={initialAvailability}
+                initialAvailabilityError={initialAvailabilityError}
+              />
+            </div>
+            <PropertyLocationCard property={property} />
+            <PropertySidebarWidgets
+              location={property.location}
+              rating={property.rating}
+              reviews={property.reviews}
+            />
+          </aside>
         </div>
       </div>
+
+      <SimilarStaysSection
+        location={property.location}
+        properties={similarProperties}
+        searchDates={searchDates}
+      />
+
+      <Footer />
     </main>
   );
 }

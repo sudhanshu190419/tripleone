@@ -1,16 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {
-  collection,
-  getDocs,
-  orderBy,
-  query,
-  limit,
-} from "firebase/firestore";
 import { CardCarousel } from "@/components/ui/card-carousel";
-import { db } from "@/lib/firebase";
-import { CAROUSEL_IMAGES_COLLECTION } from "@/lib/carousel";
+import { getLatestCarouselImages } from "@/lib/services/carousel";
 
 const reels = [
   {
@@ -25,9 +17,10 @@ const reels = [
     src: "/instagram/reel3.jpg",
     alt: "Property reel 3",
   },
-  { 
+  {
     src: "/instagram/reel4.jpg",
-    alt: "Property reel 4" },
+    alt: "Property reel 4",
+  },
 ];
 
 export default function InstagramSection() {
@@ -38,31 +31,23 @@ export default function InstagramSection() {
 
     const loadImages = async () => {
       try {
-       const q = query(
-  collection(db, CAROUSEL_IMAGES_COLLECTION),
-  orderBy("createdAt", "desc"),
-  limit(4)
-);
-        const snapshot = await getDocs(q);
-        const nextImages = snapshot.docs
-          .map((docSnap) => {
-            const data = docSnap.data();
-            return {
-              src: String(data.src || ""),
-              alt: String(data.alt || "Carousel image"),
-            };
-          })
-          .filter((item) => item.src);
+        const nextImages = await getLatestCarouselImages(4);
+        const mapped = nextImages
+          .filter((item) => item.src)
+          .map((item) => ({
+            src: item.src,
+            alt: item.alt || "Carousel image",
+          }));
 
         if (active) {
-          setImages(nextImages.length > 0 ? nextImages : reels);
+          setImages(mapped.length > 0 ? mapped : reels);
         }
       } catch {
         if (active) setImages(reels);
       }
     };
 
-    loadImages();
+    void loadImages();
 
     return () => {
       active = false;

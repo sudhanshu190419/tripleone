@@ -1,6 +1,11 @@
 import HavenHome from "@/components/haven/HavenHome";
-import HomeSections from "@/components/home/HomeSections";
+import TripleOneIntro from "@/components/intro/TripleOneIntro";
+
 export default function Home() {
-  return <HavenHome />;
-  
+  return (
+    <>
+      <TripleOneIntro />
+      <HavenHome />
+    </>
+  );
 }

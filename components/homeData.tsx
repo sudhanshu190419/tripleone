@@ -9,25 +9,25 @@ export type Category = {
 };
 
 export type HomeProperty = {
-  id: number;
+  id: string | number;
   title: string;
   location: string;
   price: number;
   rating: number;
   reviews: number;
-  nights: string;
+  nights?: string;
   tag?: string;
   category: string;
   images?: string[];
   image?: string;
-  phone: string; 
+  phone: string;
   address: string;
   email: string;
   checkIn: string;
   checkOut: string;
   unavailableDates?: Array<string | { date: string; reason?: string }>;
   amenities?: string[];
-  
+  availability?: boolean;
 };
 
 export const categories: Category[] = [
@@ -88,22 +88,26 @@ export const destinationCards = [
   {
     name: "Delhi",
     sub: "India",
-    image: "https://images.unsplash.com/photo-1587474260584-136574528ed5",
+    image:
+      "https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=800&q=70",
   },
   {
     name: "Dubai",
     sub: "UAE",
-    image: "https://images.unsplash.com/photo-1512453979798-5ea266f8880c",
+    image:
+      "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=800&q=70",
   },
   {
     name: "Lucknow",
     sub: "India",
-    image: "https://images.unsplash.com/photo-1600532761550-1c3a6d4e4c0b",
+    image:
+      "https://images.unsplash.com/photo-1600532761550-1c3a6d4e4c0b?auto=format&fit=crop&w=800&q=70",
   },
   {
     name: "Uttarakhand",
     sub: "India",
-    image: "https://images.unsplash.com/photo-1627894483216-2138af692e32",
+    image:
+      "https://images.unsplash.com/photo-1627894483216-2138af692e32?auto=format&fit=crop&w=800&q=70",
   },
 ];
 export const marqueeItems = [

@@ -1,0 +1,166 @@
+.tripleone-intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  background: #ffffff;
+  will-change: opacity;
+}
+
+/* Very subtle warm ambient center tint on white */
+.tripleone-intro-spotlight {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(680px, 92vw);
+  height: min(440px, 64dvh);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center,
+      rgba(204, 129, 39, 0.07) 0%,
+      rgba(163, 62, 31, 0.03) 48%,
+      transparent 76%);
+  filter: blur(24px);
+  will-change: opacity, transform;
+}
+
+/* Centered logo stage with sweep bounds */
+.tripleone-intro-logo-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 4vw, 40px);
+  overflow: hidden;
+  pointer-events: none;
+  will-change: opacity, transform;
+}
+
+.tripleone-intro-svg {
+  position: relative;
+  z-index: 1;
+  width: clamp(220px, 56vw, 410px);
+  height: auto;
+  overflow: visible;
+}
+
+.tripleone-intro-svg #triple-text,
+.tripleone-intro-svg #one-text,
+.tripleone-intro-svg #key-symbol {
+  transform-box: fill-box;
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+.tripleone-intro-svg #triple-text,
+.tripleone-intro-svg #one-text,
+.tripleone-intro-svg #key-symbol,
+.tripleone-intro-key-glow,
+.tripleone-intro-light-sweep,
+.tripleone-intro-skip {
+  opacity: 0;
+}
+
+/* Restrained warm highlight behind key symbol during entrance */
+.tripleone-intro-key-glow {
+  position: absolute;
+  left: 44%;
+  top: 54%;
+  z-index: 0;
+  width: clamp(96px, 20vw, 150px);
+  height: clamp(96px, 20vw, 150px);
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  pointer-events: none;
+  background: radial-gradient(circle at center,
+      rgba(204, 129, 39, 0.14) 0%,
+      rgba(163, 62, 31, 0.06) 46%,
+      transparent 74%);
+  filter: blur(14px);
+  will-change: opacity, transform;
+}
+
+/* Subtle warm golden light sweep bounded to the assembled logo area */
+.tripleone-intro-sweep-bounds {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.tripleone-intro-light-sweep {
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: 0;
+  width: 38%;
+  pointer-events: none;
+  background: linear-gradient(105deg,
+      transparent 0%,
+      rgba(255, 250, 240, 0.12) 24%,
+      rgba(255, 244, 214, 0.72) 50%,
+      rgba(255, 250, 240, 0.12) 76%,
+      transparent 100%);
+  will-change: transform, opacity;
+}
+
+/* Top-right minimal Skip Intro control on white */
+.tripleone-intro-skip {
+  position: fixed;
+  top: clamp(16px, 2.8vh, 28px);
+  right: clamp(16px, 3vw, 32px);
+  z-index: 10000;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(28, 25, 23, 0.16);
+  background: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #1c1917;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.tripleone-intro-skip:hover {
+  background: #faf8f5;
+  border-color: rgba(163, 62, 31, 0.45);
+  color: #a33e1f;
+}
+
+.tripleone-intro-skip:focus-visible {
+  outline: 2px solid #cc8127;
+  outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+  .tripleone-intro-skip {
+    padding: 8px 14px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tripleone-intro-overlay {
+    display: none !important;
+  }
+}

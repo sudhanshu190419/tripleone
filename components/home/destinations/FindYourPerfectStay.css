@@ -1,0 +1,324 @@
+.perfect-stay-band {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background-color: #fcf4ed;
+  background-image:
+    radial-gradient(
+      ellipse 76% 64% at 50% 28%,
+      rgba(255, 251, 246, 0.6) 0%,
+      rgba(252, 244, 237, 0.25) 58%,
+      rgba(246, 236, 224, 0.5) 100%
+    );
+  border-bottom: 1px solid rgba(226, 219, 206, 0.65);
+  padding: clamp(38px, 5.2vw, 60px) clamp(16px, 4.5vw, 56px) clamp(46px, 6vw, 68px);
+}
+
+.perfect-stay-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1240px;
+  margin: 0 auto;
+}
+
+.perfect-stay-header {
+  max-width: 720px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.perfect-stay-divider {
+  display: block;
+  width: clamp(190px, 34vw, 300px);
+  height: auto;
+  margin: 0 auto clamp(8px, 1.2vw, 12px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.perfect-stay-title {
+  margin: 0;
+  font-family: var(--font-display), "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(2rem, 4.1vw, 3.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: #1f2922;
+}
+
+.perfect-stay-subtitle {
+  margin: clamp(8px, 1.2vw, 12px) auto 0;
+  font-family: var(--font-display), "Cormorant Garamond", Georgia, serif;
+  font-style: italic;
+  font-size: clamp(1rem, 1.45vw, 1.22rem);
+  font-weight: 400;
+  line-height: 1.45;
+  color: #4b4339;
+}
+
+/* 5-card mood grid on desktop */
+.perfect-stay-grid {
+  margin-top: clamp(24px, 3.4vw, 34px);
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.perfect-stay-grid--compact {
+  grid-template-columns: repeat(auto-fit, minmax(215px, 240px));
+  justify-content: center;
+}
+
+.mood-card-fallback-bg {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, #2d3b31 0%, #1f2922 52%, #2b241c 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mood-card-fallback-mark {
+  color: rgba(248, 242, 234, 0.16);
+  transform: translateY(-22px);
+}
+
+.mood-card-count-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(24, 21, 18, 0.56);
+  border: 1px solid rgba(255, 250, 244, 0.22);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: rgba(255, 251, 246, 0.94);
+}
+
+.mood-card-skeleton {
+  height: 294px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #efe6db 0%, #f6efe6 50%, #efe6db 100%);
+  background-size: 200% 100%;
+  animation: moodShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes moodShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.perfect-stay-empty {
+  margin: clamp(22px, 3vw, 30px) auto 0;
+  max-width: 520px;
+  border-radius: 16px;
+  border: 1px solid rgba(208, 198, 183, 0.7);
+  background: rgba(255, 253, 250, 0.86);
+  padding: 22px 24px;
+  text-align: center;
+}
+
+.perfect-stay-empty-text {
+  margin: 0;
+  font-size: 14px;
+  color: #4b4339;
+}
+
+.perfect-stay-empty-link {
+  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: #1f2922;
+  color: #fcf4ed;
+  padding: 9px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mood-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 294px;
+  border-radius: 14px;
+  overflow: hidden;
+  text-decoration: none;
+  background-color: #2b241c;
+  box-shadow:
+    0 14px 28px -8px rgba(74, 48, 26, 0.24),
+    0 4px 10px -3px rgba(52, 34, 18, 0.14);
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.32s ease;
+}
+
+.mood-card:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 20px 36px -8px rgba(74, 48, 26, 0.32),
+    0 8px 16px -4px rgba(52, 34, 18, 0.18);
+}
+
+.mood-card-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mood-card:hover .mood-card-img {
+  transform: scale(1.06);
+}
+
+.mood-card-scrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 50%;
+  background: linear-gradient(
+    to top,
+    rgba(24, 19, 12, 0.88) 0%,
+    rgba(28, 22, 14, 0.64) 48%,
+    rgba(28, 22, 14, 0.2) 78%,
+    rgba(28, 22, 14, 0) 100%
+  );
+  pointer-events: none;
+}
+
+.mood-card-content {
+  position: relative;
+  z-index: 2;
+  padding: 16px 14px 15px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mood-card-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.mood-card-icon {
+  display: block;
+  margin-bottom: 8px;
+  color: rgba(255, 252, 246, 0.94);
+}
+
+.mood-card-heading {
+  margin: 0;
+  font-family: var(--font-display), "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(1.18rem, 1.48vw, 1.38rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+}
+
+.mood-card-desc {
+  margin: 5px 0 0;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.38;
+  color: rgba(255, 249, 240, 0.88);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+}
+
+.mood-card-arrow {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #24201b;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mood-card:hover .mood-card-arrow {
+  transform: translateX(2px) scale(1.06);
+}
+
+/* Tablet & mobile horizontal snap carousel */
+@media (max-width: 1099px) {
+  .perfect-stay-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 18px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    gap: 12px;
+    padding: 8px 18px 28px;
+    margin: 18px -18px -28px;
+  }
+
+  .perfect-stay-grid::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mood-card {
+    flex: 0 0 212px;
+    height: 280px;
+    scroll-snap-align: start;
+  }
+
+  .mood-card-skeleton {
+    flex: 0 0 212px;
+    height: 280px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-card,
+  .mood-card-img,
+  .mood-card-arrow,
+  .mood-card-skeleton {
+    transition: none;
+    animation: none;
+  }
+
+  .mood-card:hover {
+    transform: none;
+  }
+
+  .mood-card:hover .mood-card-img {
+    transform: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .perfect-stay-band {
+    padding: 34px 16px 40px;
+  }
+
+  .mood-card {
+    flex: 0 0 200px;
+    height: 266px;
+  }
+}

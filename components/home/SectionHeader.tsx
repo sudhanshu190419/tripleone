@@ -39,10 +39,6 @@ export function SectionHeader({
   return (
     <>
       <style>{`
-        @keyframes sh-up {
-          from { opacity: 0; transform: translateY(14px) }
-          to   { opacity: 1; transform: translateY(0) }
-        }
         .sh-heading em {
           font-style: italic;
           font-weight: 400;
@@ -101,6 +97,7 @@ export function SectionHeader({
           {/* Main heading — Cormorant Garamond serif */}
           <h2
             className="sh-heading"
+            data-reveal
             style={{
               fontFamily: "'Cormorant Garamond', Georgia, serif",
               fontSize: "clamp(28px, 4vw, 48px)",
@@ -110,8 +107,6 @@ export function SectionHeader({
               lineHeight: 1.06,
               margin: 0,
               maxWidth: 640,
-              animation: "sh-up .55s .08s ease both",
-              animationFillMode: "both",
             }}
             // Allows callers to pass <em> wrapped words for italic accent
             dangerouslySetInnerHTML={{ __html: title }}
@@ -121,6 +116,7 @@ export function SectionHeader({
           {subtitle && (
             <>
   <p
+    data-reveal
     style={{
       marginTop: 14,
       fontSize: 15,
@@ -134,6 +130,7 @@ export function SectionHeader({
   </p>
 
   <div
+    data-reveal
     style={{
       width: 42,
       height: 2,
@@ -149,14 +146,13 @@ export function SectionHeader({
           {/* Stats row */}
           {stats && stats.length > 0 && (
             <div
+              data-reveal
               style={{
                 display: "flex",
                 alignItems: "center",
                 flexWrap: "wrap",
                 gap: 8,
                 marginTop: 20,
-                animation: "sh-up .55s .24s ease both",
-                animationFillMode: "both",
               }}
             >
               {stats.map((stat, i) => (
@@ -197,6 +193,7 @@ export function SectionHeader({
         {/* ── Right: count + CTA ── */}
         {viewAllHref && (
           <div
+            data-reveal
             style={{
               display: "flex",
               flexDirection: "column",
@@ -205,8 +202,6 @@ export function SectionHeader({
               gap: 10,
               paddingTop: 6,
               flexShrink: 0,
-              animation: "sh-up .55s .18s ease both",
-              animationFillMode: "both",
             }}
           >
             {/* Showing X of Y */}

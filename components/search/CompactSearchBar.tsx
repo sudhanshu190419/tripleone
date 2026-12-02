@@ -109,22 +109,22 @@ export default function CompactSearchBar({
         onClick={handleClick}
         aria-label="Open search"
         className={cn(
-          "flex sm:hidden w-[12.25rem] max-w-[62vw] min-w-0 items-center gap-2 rounded-[22px] border border-[#E2D4C5] bg-[linear-gradient(180deg,#FFF9F3_0%,#FFFDFB_100%)] px-2 py-2 shadow-[0_8px_20px_rgba(17,24,39,0.08),0_2px_5px_rgba(17,24,39,0.05)] ring-1 ring-white/70 transition-all duration-300",
+          "flex sm:hidden h-10 w-full max-w-[210px] min-w-0 items-center gap-2 rounded-full border border-[#E2D4C5] bg-[linear-gradient(180deg,#FFF9F3_0%,#FFFDFB_100%)] pl-1.5 pr-3 py-1 shadow-[0_6px_16px_rgba(17,24,39,0.08)] ring-1 ring-white/70 transition-all duration-300",
           isVisible
             ? "translate-y-0 opacity-100"
             : "pointer-events-none -translate-y-2 opacity-0"
         )}
       >
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#B94F2C] text-white shadow-[0_8px_18px_rgba(185,79,44,0.24)]">
-          <Search className="h-[15px] w-[15px]" />
+        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0F3D29] text-white shadow-[0_4px_12px_rgba(15,61,41,0.22)]">
+          <Search className="h-3.5 w-3.5" strokeWidth={2.2} />
         </div>
 
-        <div className="min-w-0 flex-1 flex flex-col justify-center text-left pr-0.5">
-          <p className="truncate text-[13px] font-semibold leading-tight text-[#1C1917]">
-            Where to?
+        <div className="min-w-0 flex-1 flex flex-col justify-center text-left">
+          <p className="truncate text-[12px] font-semibold leading-tight text-[#1C1917]">
+            {searchLocation ? searchLocation : "Where to?"}
           </p>
-          <p className="truncate text-[10px] leading-tight text-[#8A8178] mt-0.5">
-            Search destination
+          <p className="truncate text-[9.5px] leading-tight text-[#78716C]">
+            {stayType ? stayType : "Search destination"}
           </p>
         </div>
       </button>
@@ -142,7 +142,12 @@ export default function CompactSearchBar({
           "hover:border-[#C9B7A8] hover:shadow-[0_14px_34px_rgba(17,24,39,0.12),0_4px_10px_rgba(17,24,39,0.06)]",
           "before:pointer-events-none before:absolute before:inset-0 before:rounded-full",
           "before:bg-[linear-gradient(90deg,transparent_0%,rgba(224,123,84,0.08)_50%,transparent_100%)]",
-          "before:translate-x-[-100%] before:animate-[shimmer_3.2s_ease-in-out_infinite]",
+          "before:translate-x-[-100%]",
+          // The shimmer only runs while the bar is actually on screen — it used to
+          // animate forever on the faded-out (hidden) state.
+          isVisible
+            ? "before:animate-[shimmer_3.2s_ease-in-out_infinite]"
+            : "before:animate-none",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C05A35] focus-visible:ring-offset-2",
           "transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
           isVisible

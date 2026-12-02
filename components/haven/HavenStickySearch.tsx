@@ -73,7 +73,7 @@ export default function HavenStickySearch({ visible, focusIndex, setFocusIndex, 
             </div>
           ))}
 
-          <button className="btn-primary ml-1 shrink-0 rounded-full bg-[#E07B54] p-3 text-white transition-colors hover:bg-[#C96840]" aria-label="Search">
+          <button className="btn-primary ml-1 shrink-0 rounded-full bg-[#0F3D29] p-3 text-white transition-colors hover:bg-[#165439]" aria-label="Search">
             <SearchIcon />
           </button>
         </div>

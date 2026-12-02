@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
-import Navbar from "@/components/layout/Navbar";
+import SiteNavbar from "@/components/layout/SiteNavbar";
+import SmoothScrollProvider from "@/components/providers/SmoothScrollProvider";
 import { cormorant } from "@/lib/fonts";
 
 const inter = Inter({
@@ -24,13 +25,10 @@ export default function RootLayout({
       <body
   className={`${inter.className} ${cormorant.variable} min-h-full flex flex-col bg-[#F8F2EA]`}
 >
-        <Navbar
-    isScrolled={false}
-    forceSearch
-    searchLocation=""
-    stayType=""
-  />
-        {children}
+        <SmoothScrollProvider>
+          <SiteNavbar />
+          {children}
+        </SmoothScrollProvider>
       </body>
     </html>
   );

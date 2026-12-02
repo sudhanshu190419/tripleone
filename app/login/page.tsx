@@ -1,49 +1,44 @@
 "use client";
 
-import { useState } from "react";
-import { auth, db } from "@/lib/firebase";
-import {
-  signInWithEmailAndPassword,
-} from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { signInAdmin, signOutAdmin } from "@/lib/services/auth";
 
 export default function AdminLoginPage() {
   const router = useRouter();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleLogin = async (
-    e: React.FormEvent
-  ) => {
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("error") === "access_denied") {
+      setErrorMessage("Access denied. Administrator privileges are required.");
+      void signOutAdmin();
+    }
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
+    setSubmitting(true);
 
     try {
-      const userCredential =
-        await signInWithEmailAndPassword(
-          auth,
-          email,
-          password
-        );
+      const result = await signInAdmin(email, password);
 
-      const uid = userCredential.user.uid;
-
-      const userDoc = await getDoc(
-        doc(db, "users", uid)
-      );
-
-      if (
-        userDoc.exists() &&
-        userDoc.data().role === "admin"
-      ) {
-        router.push("/admin/properties");
-      } else {
-        alert("Access denied");
+      if (!result.ok) {
+        setErrorMessage(result.error);
+        return;
       }
-    } catch (error) {
-      console.error(error);
-      alert("Login failed");
+
+      router.replace("/admin/dashboard");
+      router.refresh();
+    } catch {
+      setErrorMessage("Login failed. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -53,17 +48,15 @@ export default function AdminLoginPage() {
         onSubmit={handleLogin}
         className="w-full max-w-md space-y-4 border p-8 rounded-xl"
       >
-        <h1 className="text-2xl font-bold">
-          Admin Login
-        </h1>
+        <h1 className="text-2xl font-bold">Admin Login</h1>
 
         <input
           type="email"
           placeholder="Email"
           value={email}
-          onChange={(e) =>
-            setEmail(e.target.value)
-          }
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          autoComplete="email"
           className="w-full border p-3 rounded-lg"
         />
 
@@ -71,17 +64,24 @@ export default function AdminLoginPage() {
           type="password"
           placeholder="Password"
           value={password}
-          onChange={(e) =>
-            setPassword(e.target.value)
-          }
+          onChange={(e) => setPassword(e.target.value)}
+          required
+          autoComplete="current-password"
           className="w-full border p-3 rounded-lg"
         />
 
+        {errorMessage && (
+          <p className="text-sm text-red-600" role="alert">
+            {errorMessage}
+          </p>
+        )}
+
         <button
           type="submit"
-          className="w-full bg-black text-white py-3 rounded-lg"
+          disabled={submitting}
+          className="w-full bg-black text-white py-3 rounded-lg disabled:opacity-60"
         >
-          Login
+          {submitting ? "Signing in..." : "Login"}
         </button>
       </form>
     </div>

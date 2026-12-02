@@ -1,0 +1,73 @@
+.explore-dest-band {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  background-color: #fcf4ed;
+  background-image:
+    radial-gradient(
+      ellipse 72% 78% at 50% 45%,
+      rgba(255, 251, 246, 0.7) 0%,
+      rgba(252, 244, 237, 0.25) 55%,
+      rgba(246, 236, 224, 0.52) 100%
+    );
+  border-top: 1px solid rgba(226, 219, 206, 0.65);
+  padding: clamp(44px, 5.8vw, 68px) clamp(20px, 5vw, 56px) clamp(16px, 2.2vw, 26px);
+}
+
+/* Subtle warm paper-grain texture across cream background */
+.explore-dest-texture {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image:
+    radial-gradient(rgba(138, 124, 104, 0.14) 0.7px, transparent 0.7px),
+    radial-gradient(rgba(162, 148, 128, 0.1) 0.65px, transparent 0.65px);
+  background-size: 22px 22px, 15px 15px;
+  background-position: 0 0, 7px 9px;
+}
+
+/* Center editorial heading block */
+.explore-dest-content {
+  position: relative;
+  z-index: 1;
+  max-width: 680px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.explore-dest-divider {
+  display: block;
+  width: clamp(190px, 38vw, 310px);
+  height: auto;
+  margin: 0 auto clamp(2px, 0.5vw, 6px);
+  pointer-events: none;
+  user-select: none;
+}
+
+.explore-dest-title {
+  margin: 0;
+  font-family: var(--font-display), "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(1.95rem, 4.4vw, 3.35rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  color: #1b3328;
+}
+
+.explore-dest-subtitle {
+  margin: clamp(8px, 1.2vw, 12px) auto 0;
+  max-width: 460px;
+  font-size: clamp(0.88rem, 1.35vw, 1.04rem);
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: 0.01em;
+  color: #666056;
+}
+
+@media (max-width: 639px) {
+  .explore-dest-band {
+    padding: 42px 22px 22px;
+  }
+}

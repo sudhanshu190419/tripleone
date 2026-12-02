@@ -1,31 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import FilterBar, { FilterValues } from "@/components/haven/FilterBar";
 import HavenPropertyCard from "@/components/haven/HavenPropertyCard";
-import type { HomeProperty } from "@/components/homeData";
+import type { Property } from "@/lib/types/domain";
+import { isServiceError } from "@/lib/services/errors";
+import { getProperties } from "@/lib/services/properties";
+import {
+  parseSearchQueryParams,
+  serializeSearchQueryParams,
+} from "@/lib/utils/search-filters";
 import Image from "next/image";
-
-type Property = HomeProperty;
 
 type SearchResultsClientProps = {
   properties: Property[];
+  initialTotal?: number;
+  initialPage?: number;
+  initialTotalPages?: number;
   initialFilters: FilterValues;
-};
-
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const PRICE_RANGES: Record<string, (p: number) => boolean> = {
-  "Under ₹2,000":   (p) => p < 2000,
-  "₹2,000–₹5,000":  (p) => p >= 2000 && p <= 5000,
-  "₹5,000–₹10,000": (p) => p >= 5000 && p <= 10000,
-  "₹10,000+":       (p) => p > 10000,
-};
-
-const SORT_FNS: Record<string, (a: Property, b: Property) => number> = {
-  "Price: low to high": (a, b) => a.price - b.price,
-  "Price: high to low": (a, b) => b.price - a.price,
-  "Top rated":          (a, b) => (b.rating ?? 0) - (a.rating ?? 0),
+  initialError?: string | null;
 };
 
 const norm = (v: unknown) => String(v ?? "").toLowerCase().trim();
@@ -45,68 +39,113 @@ const FALLBACK_HERO =
 
 export default function SearchResultsClient({
   properties,
+  initialTotal,
+  initialPage = 1,
+  initialTotalPages = 1,
   initialFilters,
+  initialError = null,
 }: SearchResultsClientProps) {
-  const [filters, setFilters]       = useState<FilterValues>(initialFilters);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [filters, setFilters] = useState<FilterValues>(initialFilters);
+  const [items, setItems] = useState<Property[]>(properties);
+  const [total, setTotal] = useState<number>(initialTotal ?? properties.length);
+  const [page, setPage] = useState<number>(initialPage);
+  const [totalPages, setTotalPages] = useState<number>(initialTotalPages);
   const [isFiltering, setFiltering] = useState(false);
-  const rafRef = useRef<number>(0);
+  const [searchError, setSearchError] = useState<string | null>(initialError);
+  const requestSeqRef = useRef(0);
+  const lastQueryKeyRef = useRef<string>(
+    serializeSearchQueryParams(initialFilters, initialPage)
+  );
   const mobileTrackRef = useRef<HTMLDivElement>(null);
-const [activeIndex, setActiveIndex] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
 
-  const filteredProperties = useMemo(() => {
-    const locNorm  = norm(filters.location);
-    const typeNorm =
-  filters.type &&
-  filters.type !== "null" &&
-  filters.type !== "undefined"
-    ? norm(filters.type)
-    : "";
-    const budgetFn =
-  filters.budget &&
-  filters.budget !== "null" &&
-  filters.budget !== "undefined"
-    ? PRICE_RANGES[filters.budget]
-    : null;
-    const dateKey =
-      filters.date && filters.date !== "null" && filters.date !== "undefined"
-        ? filters.date
-        : "";
+  const runDatabaseQuery = useCallback(
+    async (
+      nextFilters: FilterValues,
+      nextPage: number,
+      syncUrl: boolean = true
+    ) => {
+      const seq = ++requestSeqRef.current;
+      const qs = serializeSearchQueryParams(nextFilters, nextPage);
+      lastQueryKeyRef.current = qs;
 
-const sortFn =
-  filters.sort &&
-  filters.sort !== "null" &&
-  filters.sort !== "undefined"
-    ? SORT_FNS[filters.sort]
-    : null;
+      if (syncUrl) {
+        const href = qs ? `${pathname}?${qs}` : pathname;
+        router.replace(href, { scroll: false });
+      }
 
-    const filtered = properties.filter((p) => {
-      const locMatch  = !locNorm  || norm(p.location).includes(locNorm) || locNorm.includes(norm(p.location));
-      const typeMatch = !typeNorm || norm(p.category).includes(typeNorm);
-      const budgMatch = !budgetFn || budgetFn(p.price);
-      const blockedDates = (p.unavailableDates ?? [])
-        .map((entry) => (typeof entry === "string" ? entry : entry.date))
-        .filter(Boolean);
-      const dateMatch = !dateKey || !blockedDates.includes(dateKey);
-      return locMatch && typeMatch && budgMatch && dateMatch;
-    });
+      setFiltering(true);
+      setSearchError(null);
 
-    return sortFn ? [...filtered].sort(sortFn) : filtered;
-  }, [filters, properties]);
+      try {
+        const result = await getProperties({
+          ...nextFilters,
+          page: nextPage,
+          pageSize: 24,
+        });
+
+        if (seq !== requestSeqRef.current) return;
+        setItems(result.items);
+        setTotal(result.total);
+        setPage(result.page);
+        setTotalPages(result.totalPages);
+        setActiveIndex(0);
+      } catch (error) {
+        console.error("Failed to fetch filtered search results:", error);
+        if (seq === requestSeqRef.current) {
+          setItems([]);
+          setTotal(0);
+          setTotalPages(0);
+          setSearchError(
+            isServiceError(error)
+              ? error.userMessage
+              : "Failed to fetch filtered search results."
+          );
+        }
+      } finally {
+        if (seq === requestSeqRef.current) {
+          setFiltering(false);
+        }
+      }
+    },
+    [pathname, router]
+  );
+
+  // Keep state in sync on browser Back / Forward navigation.
+  useEffect(() => {
+    const parsed = parseSearchQueryParams(searchParams);
+    const urlKey = serializeSearchQueryParams(parsed.filters, parsed.page);
+    if (urlKey === lastQueryKeyRef.current) {
+      return;
+    }
+    setFilters(parsed.filters);
+    if (parsed.validationError) {
+      lastQueryKeyRef.current = urlKey;
+      setItems([]);
+      setTotal(0);
+      setTotalPages(0);
+      setSearchError(parsed.validationError);
+      return;
+    }
+    void runDatabaseQuery(parsed.filters, parsed.page, false);
+  }, [runDatabaseQuery, searchParams]);
 
   const handleFilterChange = useCallback(
+    (next: React.SetStateAction<FilterValues>) => {
+      setFilters((prev) => {
+        const resolved = typeof next === "function" ? next(prev) : next;
+        void runDatabaseQuery(resolved, 1, true);
+        return resolved;
+      });
+    },
+    [runDatabaseQuery]
+  );
 
-    
-  (next: React.SetStateAction<FilterValues>) => {
-    setFiltering(true);
-    setFilters(next);
-
-    cancelAnimationFrame(rafRef.current);
-    rafRef.current = requestAnimationFrame(() =>
-      requestAnimationFrame(() => setFiltering(false))
-    );
-  },
-  []
-);
+  const filteredProperties = items;
 
 useEffect(() => {
   const el = mobileTrackRef.current;
@@ -152,25 +191,41 @@ useEffect(() => {
   return cityKey ? HERO_IMAGES[cityKey] : FALLBACK_HERO;
 }, [locationLabel]);
 
-  const resultCount     = filteredProperties.length;
+  const resultCount     = total;
   const hasActiveFilter = !!(
     filters.type ||
     filters.budget ||
     filters.sort ||
-    filters.date
+    filters.date ||
+    filters.checkIn ||
+    filters.checkOut
   );
 
   const activeChips = useMemo(() => {
-    const chips: { key: keyof FilterValues; label: string }[] = [];
+    const chips: { key: keyof FilterValues | "dateRange"; label: string }[] = [];
     if (filters.type)   chips.push({ key: "type",   label: filters.type   as string });
     if (filters.budget) chips.push({ key: "budget", label: filters.budget as string });
-    if (filters.date)   chips.push({ key: "date",   label: filters.date   as string });
+    if (filters.checkIn && filters.checkOut) {
+      chips.push({ key: "dateRange", label: `${filters.checkIn} → ${filters.checkOut}` });
+    } else if (filters.date) {
+      chips.push({ key: "date", label: filters.date as string });
+    }
     if (filters.sort)   chips.push({ key: "sort",   label: filters.sort   as string });
     return chips;
   }, [filters]);
 
-  const clearChip = (key: keyof FilterValues) =>
-    handleFilterChange({ ...filters, [key]: "" });
+  const clearChip = (key: keyof FilterValues | "dateRange") => {
+    if (key === "dateRange") {
+      handleFilterChange({
+        ...filters,
+        checkIn: null,
+        checkOut: null,
+        date: null,
+      });
+      return;
+    }
+    handleFilterChange({ ...filters, [key]: null });
+  };
 
   return (
     <>
@@ -312,7 +367,19 @@ useEffect(() => {
                 </button>
               ))}
               <button
-                onClick={() => setFilters(initialFilters)}
+                onClick={() =>
+                  handleFilterChange({
+                    ...initialFilters,
+                    checkIn:
+                      initialFilters.checkIn && initialFilters.checkOut
+                        ? initialFilters.checkIn
+                        : null,
+                    checkOut:
+                      initialFilters.checkIn && initialFilters.checkOut
+                        ? initialFilters.checkOut
+                        : null,
+                  })
+                }
                 className="ml-1 text-[12px] text-[#1C1917]/50 underline-offset-4 transition-colors hover:text-[#1C1917] hover:underline"
               >
                 Clear
@@ -321,6 +388,15 @@ useEffect(() => {
           )}
 
           {/*  Results  */}
+          {searchError && (
+            <div
+              role="alert"
+              className="mt-6 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700"
+            >
+              {searchError}
+            </div>
+          )}
+
           {/* Results  */}
           <main
             className="mt-10 sm:mt-12" 
@@ -350,7 +426,15 @@ useEffect(() => {
                     className="min-w-[88%] flex-shrink-0 snap-start self-stretch sm:min-w-0"
                     style={{ animationDelay: `${Math.min(index * 45, 400)}ms` }}
                   >
-                    <HavenPropertyCard property={property} index={index} />
+                    <HavenPropertyCard
+                      property={property}
+                      index={index}
+                      searchDates={{
+                        checkIn: filters.checkIn,
+                        checkOut: filters.checkOut,
+                        date: filters.date,
+                      }}
+                    />
                   </div>
                 ))}
               </div>
@@ -362,9 +446,33 @@ useEffect(() => {
 </>
 
 ) : (
-              <EmptyState onReset={() => setFilters(initialFilters)} />
+              <EmptyState onReset={() => handleFilterChange(initialFilters)} />
             )}
           </main>
+
+          {totalPages > 1 && (
+            <div className="mt-10 flex items-center justify-center gap-4">
+              <button
+                type="button"
+                disabled={page <= 1 || isFiltering}
+                onClick={() => void runDatabaseQuery(filters, page - 1)}
+                className="rounded-full border border-[#1C1917]/20 bg-white px-4 py-2 text-xs font-medium text-[#1C1917] transition hover:border-[#1C1917] disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <span className="text-xs uppercase tracking-[0.2em] text-[#1C1917]/60">
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={page >= totalPages || isFiltering}
+                onClick={() => void runDatabaseQuery(filters, page + 1)}
+                className="rounded-full border border-[#1C1917]/20 bg-white px-4 py-2 text-xs font-medium text-[#1C1917] transition hover:border-[#1C1917] disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          )}
 
           {/* ── Footer ──────────────────────────────────────────────────── */}
           {/* ── Footer ──────────────────────────────────────────────────── */}

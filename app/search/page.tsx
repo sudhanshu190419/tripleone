@@ -1,84 +1,49 @@
-import { db } from "@/lib/firebase";
-import { collection, getDocs } from "firebase/firestore";
 import SearchResultsClient from "@/components/haven/SearchResultsClient";
-import { FilterValues } from "@/components/haven/FilterBar";
+import { createClient } from "@/lib/supabase/server";
+import { isServiceError } from "@/lib/services/errors";
+import { getProperties } from "@/lib/services/properties";
+import { parseSearchQueryParams } from "@/lib/utils/search-filters";
 
-const serializeValue = (value: unknown): unknown => {
-  if (value === null || value === undefined) {
-    return value;
-  }
-
-  if (Array.isArray(value)) {
-    return value.map((item) => serializeValue(item));
-  }
-
-  if (value instanceof Date) {
-    return value.toISOString();
-  }
-
-  if (typeof value === "object") {
-    const candidate = value as { toMillis?: () => number; toDate?: () => Date };
-
-    if (typeof candidate.toMillis === "function") {
-      return candidate.toMillis();
-    }
-
-    if (typeof candidate.toDate === "function") {
-      return candidate.toDate().toISOString();
-    }
-
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([key, entry]) => [
-        key,
-        serializeValue(entry),
-      ])
-    );
-  }
-
-  return value;
-};
+export const dynamic = "force-dynamic";
 
 export default async function SearchPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
-  // 1. Resolve params first
   const params = await searchParams;
+  const {
+    filters: initialFilters,
+    page: initialPage,
+    validationError,
+  } = parseSearchQueryParams(params);
 
-  // 2. Fetch data
-  const snapshot = await getDocs(collection(db, "properties"));
-
-  // 3. Serialize strictly
-  const properties = snapshot.docs.map((doc) => {
-    const data = doc.data();
-    
-    return {
-      ...data,
-      id: doc.id,
-      unavailableDates: Array.isArray(data.unavailableDates)
-        ? data.unavailableDates
-        : [],
-      // Manually ensure the most common "problem" field is a string
-      createdAt: data.createdAt?.toDate 
-        ? data.createdAt.toDate().toISOString() 
-        : new Date().toISOString(), 
-      // If other fields might have dates, you can still use your serializeValue here
-    };
-  });
-
-  // 4. Clean filters
-  const extractParam = (param: string | string[] | undefined) => 
-    (Array.isArray(param) ? param[0] : param) || "";
-
-  const initialFilters: FilterValues = {
-    type: extractParam(params.type) || null,
-    location: extractParam(params.location) || null,
-    date: extractParam(params.date) || null,
-    budget: extractParam(params.budget) || null,
-    availability: null,
-    sort: extractParam(params.sort) || null,
+  let initialResult = {
+    items: [] as Awaited<ReturnType<typeof getProperties>>["items"],
+    total: 0,
+    page: initialPage,
+    pageSize: 24,
+    totalPages: 0,
   };
+  let initialError: string | null = validationError;
+
+  if (!validationError) {
+    try {
+      const supabase = await createClient();
+      initialResult = await getProperties(
+        {
+          ...initialFilters,
+          page: initialPage,
+          pageSize: 24,
+        },
+        supabase
+      );
+    } catch (err) {
+      initialError = isServiceError(err)
+        ? err.userMessage
+        : "Unable to load properties for these dates right now.";
+    }
+  }
 
   return (
     <div className="relative isolate min-h-screen overflow-hidden bg-[#FAF8F5] text-[#1C1917]">
@@ -86,9 +51,13 @@ export default async function SearchPage({
       <div className="absolute left-0 top-24 -z-10 h-64 w-64 rounded-full bg-[#E07B54]/10 blur-3xl" />
       <div className="absolute right-0 top-40 -z-10 h-72 w-72 rounded-full bg-[#C17F53]/10 blur-3xl" />
 
-      <SearchResultsClient 
-        properties={JSON.parse(JSON.stringify(properties))} 
-        initialFilters={initialFilters} 
+      <SearchResultsClient
+        properties={initialResult.items}
+        initialTotal={initialResult.total}
+        initialPage={initialResult.page}
+        initialTotalPages={initialResult.totalPages}
+        initialFilters={initialFilters}
+        initialError={initialError}
       />
     </div>
   );

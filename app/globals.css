@@ -49,8 +49,9 @@ body {
 .reveal-up {
   opacity: 0;
   transform: translate3d(0, 24px, 0);
+  /* transform/opacity are composited for the duration of the animation; a
+     permanent will-change kept a layer alive for every card after it finished. */
   animation: reveal-up 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  will-change: transform, opacity;
 }
 
 .home-orb {
@@ -93,6 +94,25 @@ body {
 
 .marquee {
   animation: marquee 26s linear infinite;
+}
+
+.marquee:hover {
+  animation-play-state: paused;
+}
+
+/* ── Destination cards ─────────────────────────────────────────────────────── */
+.dest-row .dest-card {
+  transition: opacity 320ms ease;
+}
+
+.dest-row:has(.dest-card:hover) .dest-card:not(:hover),
+.dest-row:has(.dest-card:focus-visible) .dest-card:not(:focus-visible) {
+  opacity: 0.72;
+}
+
+.dest-card:focus-visible {
+  outline: 2px solid #e07b54;
+  outline-offset: 3px;
 }
 
 .hide-scrollbar {
@@ -215,5 +235,13 @@ body {
     transition: none !important;
     transform: none !important;
     opacity: 1 !important;
+  }
+
+  .marquee {
+    animation: none !important;
+  }
+
+  .dest-row .dest-card {
+    transition: none !important;
   }
 }

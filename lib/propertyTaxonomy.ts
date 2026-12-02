@@ -1,69 +1,48 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, serverTimestamp } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import {
+  addCategory,
+  addLocation,
+  deleteCategory,
+  deleteLocation,
+  getCategories,
+  getLocations,
+  normalizeTaxonomyName,
+  PROPERTY_CATEGORY_COLLECTION,
+  PROPERTY_LOCATION_COLLECTION,
+  type TaxonomyTableName,
+} from "@/lib/services/taxonomy";
+import type { TaxonomyItem } from "@/lib/types/domain";
 
-export const PROPERTY_LOCATION_COLLECTION = "property_locations";
-export const PROPERTY_CATEGORY_COLLECTION = "property_categories";
-
-export type TaxonomyCollectionName =
-  | typeof PROPERTY_LOCATION_COLLECTION
-  | typeof PROPERTY_CATEGORY_COLLECTION;
-
-export type TaxonomyItem = {
-  id: string;
-  name: string;
-  createdAt?: unknown;
+export {
+  PROPERTY_LOCATION_COLLECTION,
+  PROPERTY_CATEGORY_COLLECTION,
+  normalizeTaxonomyName,
 };
 
-export const normalizeTaxonomyName = (value: string) =>
-  value.trim().replace(/\s+/g, " ");
+export type TaxonomyCollectionName = TaxonomyTableName;
+export type { TaxonomyItem };
 
-export const fetchTaxonomyItems = async (
+export async function fetchTaxonomyItems(
   collectionName: TaxonomyCollectionName
-): Promise<TaxonomyItem[]> => {
-  const snapshot = await getDocs(collection(db, collectionName));
+): Promise<TaxonomyItem[]> {
+  return collectionName === PROPERTY_LOCATION_COLLECTION
+    ? getLocations()
+    : getCategories();
+}
 
-  return snapshot.docs
-    .map((item) => {
-      const data = item.data();
-      return {
-        id: item.id,
-        name: String(data.name || "").trim(),
-        // Convert Firestore Timestamp to a ISO string or null
-        createdAt: data.createdAt?.toDate ? data.createdAt.toDate().toISOString() : null,
-      };
-    })
-    .filter((item) => item.name.length > 0)
-    .sort((a, b) => a.name.localeCompare(b.name));
-};
-
-export const addTaxonomyItem = async (
+export async function addTaxonomyItem(
   collectionName: TaxonomyCollectionName,
   name: string
-) => {
-  const normalizedName = normalizeTaxonomyName(name);
+): Promise<TaxonomyItem> {
+  return collectionName === PROPERTY_LOCATION_COLLECTION
+    ? addLocation(name)
+    : addCategory(name);
+}
 
-  if (!normalizedName) {
-    throw new Error("Name cannot be empty");
-  }
-
-  const existingItems = await fetchTaxonomyItems(collectionName);
-  const duplicateExists = existingItems.some(
-    (item) => item.name.toLowerCase() === normalizedName.toLowerCase()
-  );
-
-  if (duplicateExists) {
-    throw new Error("This value already exists");
-  }
-
-  return addDoc(collection(db, collectionName), {
-    name: normalizedName,
-    createdAt: serverTimestamp(),
-  });
-};
-
-export const deleteTaxonomyItem = async (
+export async function deleteTaxonomyItem(
   collectionName: TaxonomyCollectionName,
   id: string
-) => {
-  await deleteDoc(doc(db, collectionName, id));
-};
+): Promise<void> {
+  return collectionName === PROPERTY_LOCATION_COLLECTION
+    ? deleteLocation(id)
+    : deleteCategory(id);
+}

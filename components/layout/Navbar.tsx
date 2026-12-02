@@ -2,11 +2,13 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import CompactSearchBar from "@/components/search/CompactSearchBar";
 
 type NavbarProps = {
   isScrolled?: boolean;
   forceSearch?: boolean;
+  mergeWithHero?: boolean;
   onExpand?: () => void;
   searchLocation: string;
   stayType: string;
@@ -23,27 +25,16 @@ const GlobeIcon = () => (
   </svg>
 );
 
-const MenuIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-    <line x1="3" y1="6"  x2="21" y2="6"  />
-    <line x1="3" y1="12" x2="21" y2="12" />
-    <line x1="3" y1="18" x2="21" y2="18" />
-  </svg>
-);
-
-const UserIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-    <circle cx="12" cy="7" r="4" />
-  </svg>
-);
-
 const PhoneIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
     <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.06 19.3 19.3 0 0 1-6-6A19.8 19.8 0 0 1 2.13 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.61a2 2 0 0 1-.45 2.11L8.11 9.61a16 16 0 0 0 6.28 6.28l1.16-1.16a2 2 0 0 1 2.11-.45c.83.29 1.71.5 2.61.62A2 2 0 0 1 22 16.92z" />
+  </svg>
+);
+
+const MobilePhoneSolidIcon = () => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1.01l-2.2 2.2Z" />
   </svg>
 );
 
@@ -73,6 +64,7 @@ const NotifDot = () => (
 export default function Navbar({
   isScrolled = true,
   forceSearch,
+  mergeWithHero = false,
   onExpand,
   searchLocation,
   stayType,
@@ -132,8 +124,10 @@ export default function Navbar({
           fixed inset-x-0 top-0 z-50
           transition-all duration-300 ease-in-out
           ${isScrolled
-            ? "h-[80px] border-b border-[#EBEBEB] bg-white/90 backdrop-blur-xl"
-            : "h-20 bg-white"
+            ? "h-[60px] sm:h-[80px] border-b border-[#EBEBEB] bg-white/90 backdrop-blur-xl"
+            : mergeWithHero
+              ? "h-[60px] sm:h-20 bg-[#FCF1E9]"
+              : "h-[60px] sm:h-20 bg-white"
           }
         `}
       >
@@ -141,35 +135,35 @@ export default function Navbar({
                         justify-between px-4 sm:px-6 lg:px-10">
 
           {/* ── LOGO ─────────────────────────────────────────────────── */}
-          <a href="/" className="hidden md:flex items-center flex-shrink-0 group select-none">
-            <div className="relative h-12 w-[172px] overflow-hidden lg:h-14 lg:w-[192px]">
+          <Link href="/" className="hidden md:flex items-center flex-shrink-0 group select-none md:ml-4 lg:ml-6" aria-label="TripleOne home">
+            <div className="relative h-12 w-[90px] lg:h-[54px] lg:w-[100px]">
               <Image
-                src="/logo.svg"
-                alt="Stayfinder logo"
+                src="/brand/tripleone-animation.svg"
+                alt="TripleOne"
                 fill
                 priority
-                sizes="(min-width: 1024px) 192px, 172px"
-                className="object-cover object-left transition-transform duration-200 group-hover:scale-[1.04]"
+                sizes="(min-width: 1024px) 100px, 90px"
+                className="object-contain object-left transition-transform duration-200 group-hover:scale-[1.04]"
               />
             </div>
-          </a>
+          </Link>
 
           {/* ── COMPACT LOGO (mobile) ─────────────────────────────────── */}
-          <a href="/" className="flex md:hidden items-center flex-shrink-0">
-            <div className="relative h-10 w-[138px] overflow-hidden">
+          <Link href="/" className="ml-1.5 flex md:hidden items-center flex-shrink-0" aria-label="TripleOne home">
+            <div className="relative h-9 w-[66px]">
               <Image
-                src="/logo.svg"
-                alt="Stayfinder logo"
+                src="/brand/tripleone-animation.svg"
+                alt="TripleOne"
                 fill
                 priority
-                sizes="138px"
-                className="object-cover object-left"
+                sizes="74px"
+                className="object-contain object-left"
               />
             </div>
-          </a>
+          </Link>
 
           {/* ── SEARCH BAR ───────────────────────────────────────────── */}
-          <div className="flex-1 flex justify-center px-4 sm:px-8">
+          <div className="flex-1 flex justify-center px-2.5 sm:px-8 min-w-0">
             <CompactSearchBar
   isScrolled={isScrolled}
   forceShow={forceSearch}
@@ -200,21 +194,22 @@ export default function Navbar({
             </a>
           </div>
 
-          {/* ── MOBILE RIGHT: avatar only ───────────────────────────── */}
-          <div className="flex md:hidden items-center gap-2 flex-shrink-0">
-            <button className="flex items-center border border-[#DDD] rounded-full p-1.5 gap-1.5 shadow-sm bg-white">
-              <MenuIcon />
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-[#888] to-[#555] flex items-center justify-center text-white">
-                <UserIcon />
-              </div>
-            </button>
+          {/* ── MOBILE RIGHT: phone call icon button ────────────────── */}
+          <div className="flex md:hidden items-center flex-shrink-0">
+            <a
+              href={`tel:${mobilePhone}`}
+              aria-label="Call TripleOne (+91 98765 43210)"
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#EAE2D8] bg-white text-[#0F3D29] shadow-[0_6px_16px_rgba(15,23,42,0.10)] transition-transform duration-150 hover:scale-105 active:scale-95"
+            >
+              <MobilePhoneSolidIcon />
+            </a>
           </div>
 
         </div>
 
         {/* ── SCROLLED BOTTOM GLOW LINE ───────────────────────────────── */}
         <div
-          className={`fixed top-[80px] inset-x-0 h-[1px] transition-opacity duration-300
+          className={`fixed top-[60px] sm:top-[80px] inset-x-0 h-[1px] transition-opacity duration-300
                        bg-gradient-to-r from-transparent via-[#E07B54]/60 to-transparent
                        ${isScrolled ? "opacity-100" : "opacity-0"}`}
         />

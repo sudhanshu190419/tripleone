@@ -19,11 +19,11 @@ import {
   X,
 } from "lucide-react";
 import Navbar from "@/components/layout/Navbar";
+import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
 import Hero from "@/components/home/Hero";
 import FilterBar, { FilterValues } from "@/components/haven/FilterBar";
-import HavenLowerSections from "@/components/haven/HavenLowerSections";
 import Footer from "@/components/layout/Footer";
-import InstagramSection from "@/components/home/InstagramSection";
+import PropertyPhotoShowcase from "@/components/home/PropertyPhotoShowcase";
 import HomeSections from "@/components/home/HomeSections";
 import {
   CalendarIcon,
@@ -87,6 +87,7 @@ const stayTypeIcon = (name: string) => {
 /* ─────────────────────────────────────────────────────────────────────────── */
 export default function HavenHome() {
   const router = useRouter();
+  const { lockScroll, unlockScroll } = useSmoothScroll();
 
   const { items: locations, loading: locationsLoading } =
     usePropertyTaxonomy(PROPERTY_LOCATION_COLLECTION);
@@ -219,17 +220,18 @@ export default function HavenHome() {
     return () => window.removeEventListener("click", close);
   }, []);
 
-  /* Lock body scroll when mobile modal is open */
+  /* Lock body scroll when mobile modal is open. Only touch the style while the
+     modal actually owns the lock, so mounting this component cannot clear a lock
+     held by another overlay (e.g. the intro splash). */
   useEffect(() => {
-    if (isMobile && showStickySearch) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "";
-    }
+    if (!isMobile || !showStickySearch) return;
+    document.body.style.overflow = "hidden";
+    lockScroll();
     return () => {
       document.body.style.overflow = "";
+      unlockScroll();
     };
-  }, [isMobile, showStickySearch]);
+  }, [isMobile, showStickySearch, lockScroll, unlockScroll]);
 
   /* ── Handlers ── */
   const handleSearchFocus = () => {
@@ -240,11 +242,18 @@ export default function HavenHome() {
   const handleStickySearch = () => {
     if (!searchLocation?.trim()) return;
     setShowStickySearch(false);
-    router.push(
-      `/search?location=${encodeURIComponent(searchLocation)}&type=${encodeURIComponent(
-        stayType
-      )}&checkIn=${encodeURIComponent(checkInDate)}&checkOut=${encodeURIComponent(checkOutDate)}`
-    );
+    const params = new URLSearchParams();
+    params.set("location", searchLocation.trim());
+    if (stayType?.trim()) {
+      params.set("type", stayType.trim());
+    }
+    if (checkInDate && checkOutDate && checkOutDate > checkInDate) {
+      params.set("checkIn", checkInDate);
+      params.set("checkOut", checkOutDate);
+    } else if (checkInDate) {
+      params.set("date", checkInDate);
+    }
+    router.push(`/search?${params.toString()}`);
   };
 
   const openDestDropdown = () => {
@@ -299,6 +308,7 @@ export default function HavenHome() {
     <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
       <Navbar
         isScrolled={!isHeroVisible}
+        mergeWithHero
         searchLocation={searchLocation}
         stayType={stayType}
         onExpand={() => setShowStickySearch(true)}
@@ -327,7 +337,23 @@ export default function HavenHome() {
         /* Field divider (desktop) */
         .sticky-field + .sticky-field { border-left: 1px solid #EDE7DF; }
 
-        /* Calendar layout */
+        /* Calendar layout & theme */
+        .horizontal-calendar.rdp-root,
+        .horizontal-calendar .rdp-root,
+        .mobile-cal .rdp-root {
+          --rdp-accent-color: #0F3D29;
+          --rdp-accent-background-color: #EAF2EE;
+        }
+        .horizontal-calendar .rdp-chevron,
+        .mobile-cal .rdp-chevron {
+          fill: #0F3D29;
+        }
+        .horizontal-calendar .rdp-button_next:hover .rdp-chevron,
+        .horizontal-calendar .rdp-button_previous:hover .rdp-chevron,
+        .mobile-cal .rdp-button_next:hover .rdp-chevron,
+        .mobile-cal .rdp-button_previous:hover .rdp-chevron {
+          fill: #165439;
+        }
         .horizontal-calendar .rdp-months {
           display: grid !important;
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -371,11 +397,11 @@ export default function HavenHome() {
 
         /* Desktop search button */
         .sticky-search-btn {
-          background: linear-gradient(135deg, #E07B54 0%, #D46542 100%);
-          transition: transform 0.15s cubic-bezier(.16,1,.3,1), box-shadow 0.15s ease;
-          box-shadow: 0 3px 12px rgba(224,123,84,0.28);
+          background: #0F3D29;
+          transition: background 0.2s ease, transform 0.15s cubic-bezier(.16,1,.3,1), box-shadow 0.2s ease;
+          box-shadow: 0 3px 12px rgba(15, 61, 41, 0.24);
         }
-        .sticky-search-btn:hover { transform: scale(1.04); box-shadow: 0 6px 22px rgba(224,123,84,0.40); background: linear-gradient(135deg, #D46542 0%, #C25630 100%); }
+        .sticky-search-btn:hover { transform: scale(1.04); box-shadow: 0 8px 20px rgba(15, 61, 41, 0.28); background: #165439; }
         .sticky-search-btn:active { transform: scale(0.97); }
 
         .sticky-close-btn { transition: background 0.14s ease, transform 0.12s ease; }
@@ -384,11 +410,11 @@ export default function HavenHome() {
 
         /* Mobile bottom CTA */
         .mobile-cta-btn {
-          background: linear-gradient(135deg, #E07B54 0%, #C25630 100%);
-          box-shadow: 0 6px 24px rgba(224,123,84,0.42);
-          transition: transform 0.15s cubic-bezier(.16,1,.3,1), box-shadow 0.15s;
+          background: #0F3D29;
+          box-shadow: 0 6px 24px rgba(15, 61, 41, 0.28);
+          transition: background 0.2s ease, transform 0.15s cubic-bezier(.16,1,.3,1), box-shadow 0.2s;
         }
-        .mobile-cta-btn:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(224,123,84,0.28); }
+        .mobile-cta-btn:active { transform: scale(0.97); box-shadow: 0 2px 10px rgba(15, 61, 41, 0.24); }
 
         /* Step dot */
         .step-dot {
@@ -574,7 +600,7 @@ export default function HavenHome() {
             {mobileStep === 1 && (
               <div className="mobile-step-content px-5 pt-7">
                 <h2 className="text-[28px] font-bold tracking-tight mb-1" style={{ color: "#1C1917" }}>
-                  When's your trip?
+                  When&apos;s your trip?
                 </h2>
                 <p className="text-[14px] mb-5" style={{ color: "#78716C" }}>
                   Pick your check-in and check-out dates
@@ -663,7 +689,7 @@ export default function HavenHome() {
                   What type of stay?
                 </h2>
                 <p className="text-[14px] mb-5" style={{ color: "#78716C" }}>
-                  Choose the kind of property you're looking for
+                  Choose the kind of property you&apos;re looking for
                 </p>
 
                 {categoriesLoading ? (
@@ -914,8 +940,8 @@ export default function HavenHome() {
                         className="truncate text-[13.5px] font-medium"
                         style={{ color: checkInDate && checkOutDate ? "#1C1917" : "#7C7067" }}
                       >
-                        {checkInDate && checkOutDate
-                          ? `${format(selectedRange?.from!, "dd MMM")} — ${format(selectedRange?.to!, "dd MMM")}`
+                        {selectedRange?.from && selectedRange?.to
+                          ? `${format(selectedRange.from, "dd MMM")} — ${format(selectedRange.to, "dd MMM")}`
                           : "Select dates"}
                       </div>
                     </div>
@@ -937,7 +963,7 @@ export default function HavenHome() {
                       <div className="mt-4 flex justify-end">
                         <button
                           onClick={() => setShowCalendar(false)}
-                          className="rounded-xl bg-[#E07B54] px-4 py-2 text-sm font-semibold text-white"
+                          className="rounded-xl bg-[#0F3D29] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#165439]"
                         >
                           Done
                         </button>
@@ -1080,6 +1106,15 @@ export default function HavenHome() {
         setSearchLocation={setSearchLocation}
         stayType={stayType}
         setStayType={setStayType}
+        checkInDate={checkInDate}
+        checkOutDate={checkOutDate}
+        dateDisplayLabel={
+          selectedRange?.from && selectedRange?.to
+            ? `${format(selectedRange.from, "dd MMM")} — ${format(selectedRange.to, "dd MMM")}`
+            : selectedRange?.from
+              ? format(selectedRange.from, "dd MMM")
+              : ""
+        }
         onSearchFocus={handleSearchFocus}
       />
 
@@ -1088,8 +1123,7 @@ export default function HavenHome() {
       )}
 
       <HomeSections filters={filters} />
-      <HavenLowerSections />
-      <InstagramSection />
+      <PropertyPhotoShowcase />
       <Footer />
     </div>
   );

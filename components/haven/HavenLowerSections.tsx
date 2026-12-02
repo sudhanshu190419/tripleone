@@ -1,10 +1,12 @@
 "use client";
 
 import { useMemo, useRef } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ArrowRightIcon } from "@/components/havenIcons";
 import { marqueeItems, processSteps, stats } from "@/components/homeData";
 import { useCounter, useInView } from "@/components/havenHooks";
+import { useReveal } from "@/components/animations/useReveal";
 import InspirationSkeleton from "@/components/skeletons/InspirationSkeleton";
 import { PROPERTY_LOCATION_COLLECTION } from "@/lib/propertyTaxonomy";
 import { usePropertyTaxonomy } from "@/hooks/usePropertyTaxonomy";
@@ -56,13 +58,16 @@ function DestinationCard({
       ref={ref}
       type="button"
       onClick={onClick}
-      className="relative w-[220px] md:w-[260px] shrink-0 aspect-[4/5] overflow-hidden rounded-[18px] group text-left"
+      data-reveal
+      className="dest-card relative w-[220px] md:w-[260px] shrink-0 aspect-[4/5] overflow-hidden rounded-[18px] group text-left"
     >
   
-  <img
+  <Image
     src={destination.image}
     alt={destination.name}
-    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+    fill
+    sizes="(min-width: 768px) 260px, 220px"
+    className="object-cover transition-transform duration-500 group-hover:scale-110"
   />
 
   {/* overlay */}
@@ -117,18 +122,21 @@ function ProcessStepCard({ step, index }: { step: ProcessStep; index: number }) 
 export default function HavenLowerSections() {
   const router = useRouter();
   const { items: locations, loading: locationsLoading } = usePropertyTaxonomy(PROPERTY_LOCATION_COLLECTION);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const titleInView = useInView(titleRef);
+  const scopeRef = useReveal<HTMLDivElement>({
+    deps: [locationsLoading, locations.length],
+  });
 
   const destinationCards = useMemo(
     () =>
       locations.map((location, index) => {
         const [primary, secondary] = location.name.split(/,\s*/);
+        // Cards render at 220–260 CSS px wide; request a bounded Unsplash source
+        // (≈520px for 2x) instead of the multi-megabyte original.
         const fallbackImages = [
-          "https://images.unsplash.com/photo-1587474260584-136574528ed5",
-          "https://images.unsplash.com/photo-1512453979798-5ea266f8880c",
-          "https://images.unsplash.com/photo-1600532761550-1c3a6d4e4c0b",
-          "https://images.unsplash.com/photo-1627894483216-2138af692e32",
+          "https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=800&q=70",
+          "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?auto=format&fit=crop&w=800&q=70",
+          "https://images.unsplash.com/photo-1600532761550-1c3a6d4e4c0b?auto=format&fit=crop&w=800&q=70",
+          "https://images.unsplash.com/photo-1627894483216-2138af692e32?auto=format&fit=crop&w=800&q=70",
         ];
 
         return {
@@ -142,9 +150,11 @@ export default function HavenLowerSections() {
   );
 
   return (
-    <>
-    
-      <div className="overflow-hidden border-y border-[#EDE8E2] bg-white py-4">
+    <div ref={scopeRef}>
+      <div
+        data-reveal
+        className="overflow-hidden border-y border-[#EDE8E2] bg-white py-4"
+      >
         <div className="marquee flex whitespace-nowrap">
           {[...marqueeItems, ...marqueeItems, ...marqueeItems].map((item, index) => (
             <span key={`${item}-${index}`} className="inline-flex items-center gap-3.5 px-6 text-[13px] italic text-[#A8A29E] font-display">
@@ -157,15 +167,10 @@ export default function HavenLowerSections() {
 
       <section className="mx-auto w-full max-w-[1760px] px-[clamp(20px,5vw,56px)] pt-16 pb-12 sm:py-16">
         <div
-          ref={titleRef}
           className="mb-8 flex flex-col items-center justify-center gap-4 sm:mb-9"
-          style={{
-            opacity: titleInView ? 1 : 0,
-            transform: titleInView ? "translateY(0)" : "translateY(22px)",
-            transition: "all .55s ease",
-          }}
+          data-reveal-group
         >
-          <div className="text-center">
+          <div className="text-center" data-reveal>
             <div className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.15em] text-[#E07B54]">Inspiration</div>
             <h2
               className="text-[clamp(1.7rem,6vw,3rem)] font-semibold leading-[1.12] tracking-[-0.03em] text-[#151110]"
@@ -184,6 +189,7 @@ export default function HavenLowerSections() {
           </div>
 
           <button
+            data-reveal
             onClick={() => router.push("/search")}
             className="btn-outline inline-flex items-center gap-2 rounded-[32px] border-[1.5px] border-[#1C1917] bg-white px-6 py-[11px] text-[13px] font-bold text-[#1C1917] transition-all hover:bg-[#1C1917] hover:text-[#FAF8F5]"
           >
@@ -195,7 +201,12 @@ export default function HavenLowerSections() {
         {locationsLoading ? (
           <InspirationSkeleton />
         ) : (
-          <div className="flex gap-5 overflow-x-auto pb-4 scrollbar-hide">
+          <div
+            className="dest-row flex gap-5 overflow-x-auto pb-4 scrollbar-hide"
+            data-reveal-group
+            data-reveal-stagger="0.1"
+            data-reveal-scale
+          >
             {destinationCards.length > 0 ? (
               destinationCards.map((destination, index) => (
                 <DestinationCard
@@ -213,12 +224,6 @@ export default function HavenLowerSections() {
           </div>
         )}
       </section>
-
-      
-
-     
-
-      
-    </>
+    </div>
   );
 }

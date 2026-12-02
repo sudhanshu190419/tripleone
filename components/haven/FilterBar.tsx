@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Home, MapPin, Wallet, ArrowUpDown, SlidersHorizontal, X, Check } from "lucide-react";
 import { PROPERTY_CATEGORY_COLLECTION, PROPERTY_LOCATION_COLLECTION } from "@/lib/propertyTaxonomy";
 import { usePropertyTaxonomy } from "@/hooks/usePropertyTaxonomy";
+import { useSmoothScroll } from "@/components/providers/SmoothScrollProvider";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -12,6 +13,8 @@ export type FilterValues = {
   type: string | null;
   location: string | null;
   date: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
   budget: string | null;
   availability: string | null;
   sort: string | null;
@@ -484,22 +487,50 @@ const FilterChip = memo(function FilterChip({
 
   useEffect(() => () => { exitTimer.current && clearTimeout(exitTimer.current); }, []);
 
-  // Reposition on scroll/resize so it tracks the button
+  // Reposition on scroll/resize so it tracks the button.
+  // Scroll events are passive (never block scrolling) and coalesced into one
+  // measurement per frame; the state update is skipped when nothing moved.
   useEffect(() => {
     if (!open || isMobile) return;
-    const reposition = () => {
-      if (!btnRef.current) return;
-      const r = btnRef.current.getBoundingClientRect();
-      setDropPos({ top: r.bottom + 10, left: r.left });
+    let frame = 0;
+
+    const measure = () => {
+      frame = 0;
+      const btn = btnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const next = { top: rect.bottom + 10, left: rect.left };
+      setDropPos((prev) =>
+        prev && prev.top === next.top && prev.left === next.left ? prev : next,
+      );
     };
-    reposition();
-    window.addEventListener("scroll", reposition, true);
-    window.addEventListener("resize", reposition);
+
+    const scheduleMeasure = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(measure);
+    };
+
+    measure();
+    window.addEventListener("scroll", scheduleMeasure, {
+      capture: true,
+      passive: true,
+    });
+    window.addEventListener("resize", scheduleMeasure, { passive: true });
     return () => {
-      window.removeEventListener("scroll", reposition, true);
-      window.removeEventListener("resize", reposition);
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", scheduleMeasure, { capture: true });
+      window.removeEventListener("resize", scheduleMeasure);
     };
   }, [open, isMobile]);
+
+  const closeDropdown = useCallback(() => {
+    setExiting(true);
+    exitTimer.current = setTimeout(() => {
+      setOpen(false);
+      setExiting(false);
+      setDropPos(null);
+    }, 170);
+  }, []);
 
   // Close on outside click — checks both button and portal dropdown
   useEffect(() => {
@@ -512,23 +543,14 @@ const FilterChip = memo(function FilterChip({
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [open, isMobile]);
+  }, [open, isMobile, closeDropdown]);
 
   useEffect(() => {
     if (!open || isMobile) return;
     const handler = (e: KeyboardEvent) => { if (e.key === "Escape") closeDropdown(); };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [open, isMobile]);
-
-  const closeDropdown = useCallback(() => {
-    setExiting(true);
-    exitTimer.current = setTimeout(() => {
-      setOpen(false);
-      setExiting(false);
-      setDropPos(null);
-    }, 170);
-  }, []);
+  }, [open, isMobile, closeDropdown]);
 
   const toggleDropdown = useCallback(() => {
     if (isMobile) { onMobileTap(); return; }
@@ -646,12 +668,18 @@ type BottomSheetProps = {
 };
 
 function BottomSheet({ open, activeFilter, filters, configs, onClose, onSelect, onClear }: BottomSheetProps) {
-  // Lock body scroll when open
+  const { lockScroll, unlockScroll } = useSmoothScroll();
+
+  // Lock page scroll (native + Lenis) while the sheet is open.
   useEffect(() => {
-    if (open) document.body.style.overflow = "hidden";
-    else document.body.style.overflow = "";
-    return () => { document.body.style.overflow = ""; };
-  }, [open]);
+    if (!open) return;
+    document.body.style.overflow = "hidden";
+    lockScroll();
+    return () => {
+      document.body.style.overflow = "";
+      unlockScroll();
+    };
+  }, [open, lockScroll, unlockScroll]);
 
   const sections = activeFilter === "all"
     ? configs
@@ -661,7 +689,24 @@ function BottomSheet({ open, activeFilter, filters, configs, onClose, onSelect, 
     ? "Filters"
     : configs.find((c) => c.key === activeFilter)?.label ?? "Filter";
 
-  const hasAny = Object.values(filters).some(Boolean);
+  const hasAny = Boolean(
+    filters.type ||
+      filters.location ||
+      filters.date ||
+      filters.checkIn ||
+      filters.checkOut ||
+      filters.budget ||
+      filters.availability ||
+      filters.sort
+  );
+  const activeCount = [
+    filters.type,
+    filters.location,
+    filters.checkIn || filters.checkOut ? "range" : filters.date,
+    filters.budget,
+    filters.availability,
+    filters.sort,
+  ].filter(Boolean).length;
 
   return (
     <>
@@ -691,7 +736,7 @@ function BottomSheet({ open, activeFilter, filters, configs, onClose, onSelect, 
                 borderRadius: 99, fontSize: 11, fontWeight: 700,
                 padding: "2px 7px",
               }}>
-                {Object.values(filters).filter(Boolean).length}
+                {activeCount}
               </span>
             )}
           </span>
@@ -778,8 +823,24 @@ export default function FilterBar({ filters, setFilters, onOpenAllFilters }: Fil
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const hasAny = Object.values(filters).some(Boolean);
-  const activeCount = Object.values(filters).filter(Boolean).length;
+  const hasAny = Boolean(
+    filters.type ||
+      filters.location ||
+      filters.date ||
+      filters.checkIn ||
+      filters.checkOut ||
+      filters.budget ||
+      filters.availability ||
+      filters.sort
+  );
+  const activeCount = [
+    filters.type,
+    filters.location,
+    filters.checkIn || filters.checkOut ? "range" : filters.date,
+    filters.budget,
+    filters.availability,
+    filters.sort,
+  ].filter(Boolean).length;
 
   const filterConfigs = buildFilterConfigs(
     locations.map((item) => item.name),
@@ -804,6 +865,8 @@ export default function FilterBar({ filters, setFilters, onOpenAllFilters }: Fil
         type: null,
         location: null,
         date: null,
+        checkIn: null,
+        checkOut: null,
         budget: null,
         availability: null,
         sort: null,
@@ -845,7 +908,7 @@ export default function FilterBar({ filters, setFilters, onOpenAllFilters }: Fil
               <FilterChip
                 key={config.key}
                 config={config}
-                value={filters[config.key]}
+                value={filters[config.key] ?? null}
                 animDelay={i * 65}
                 onChange={handleChange(config.key)}
                 onClear={() => handleClear(config.key)}

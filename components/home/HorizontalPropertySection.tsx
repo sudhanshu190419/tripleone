@@ -4,6 +4,8 @@ import { useRef, useState, useCallback, useEffect } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import HavenPropertyCard from "@/components/haven/HavenPropertyCard";
 import { SectionHeader } from "@/components/home/SectionHeader";
+import { useReveal } from "@/components/animations/useReveal";
+import { useCarouselAutoplay } from "@/components/animations/useCarouselAutoplay";
 import PropertyCardSkeleton from "@/components/skeletons/PropertyCardSkeleton";
 import type { HomeProperty } from "@/components/homeData";
 
@@ -131,6 +133,9 @@ export default function HorizontalPropertySection({
   gap = GAP,
 }: Props) {
   const trackRef = useRef<HTMLDivElement>(null);
+  const scopeRef = useReveal<HTMLElement>({
+    deps: [loading, properties.length],
+  });
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -183,23 +188,33 @@ export default function HorizontalPropertySection({
     [cardWidth, gap]
   );
 
+  // Gentle autoplay; it stays off while loading, for reduced motion, on phone
+  // widths, and whenever the carousel is offscreen or being interacted with.
+  useCarouselAutoplay({
+    trackRef,
+    itemCount: properties.length,
+    step: cardWidth + gap,
+    enabled: !loading,
+  });
+
+  const trackLabel = title.replace(/<[^>]*>/g, "");
+
+  const handleTrackKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const direction = event.key === "ArrowRight" ? "right" : "left";
+      if (direction === "right" ? !canScrollRight : !canScrollLeft) return;
+      event.preventDefault();
+      scrollBy(direction);
+    },
+    [canScrollLeft, canScrollRight, scrollBy]
+  );
+
   if (!loading && !properties.length) return null;
 
   return (
-    <section
-      className="hs-section py-4"
-      style={{ animation: "sectionFadeIn .5s ease both" }}
-    >
+    <section ref={scopeRef} className="hs-section py-4">
       <style>{`
-        @keyframes sectionFadeIn {
-          from { opacity: 0; transform: translateY(16px) }
-          to   { opacity: 1; transform: translateY(0) }
-        }
-        @keyframes cardIn {
-          from { opacity: 0; transform: translateY(20px) scale(.97) }
-          to   { opacity: 1; transform: translateY(0) scale(1) }
-        }
-
         /* ── Track ── */
         /* ── Track ── */
         /* ── Track ── */
@@ -224,6 +239,11 @@ export default function HorizontalPropertySection({
         }
         .hs-track::-webkit-scrollbar { display: none }
         .hs-track { scrollbar-width: none }
+        .hs-track:focus-visible {
+          outline: 2px solid #C76644;
+          outline-offset: 4px;
+          border-radius: 16px;
+        }
 
         /* ── Card ── */
         .hs-card {
@@ -268,9 +288,6 @@ export default function HorizontalPropertySection({
 
         /* ── Mobile overrides (≤ 639 px) ── */
         @media (max-width: 639px) {
-          .hs-section {
-            animation: none !important;
-          }
           .hs-section-inner {
             border-radius: 24px !important;
             padding: 20px 0 20px !important;
@@ -293,7 +310,6 @@ export default function HorizontalPropertySection({
             /* ~88 % of viewport so the next card peeks */
             min-width: min(${cardWidth}px, calc(88vw - 40px)) !important;
             max-width: min(${cardWidth}px, calc(88vw - 40px)) !important;
-            animation: none !important;
           }
           .hs-mobile-footer {
             display: flex !important;
@@ -338,6 +354,8 @@ export default function HorizontalPropertySection({
           {/* ── Header row ── */}
           <div
             className="hs-header-row"
+            data-reveal-group
+            data-reveal-stagger="0.1"
             style={{
               display: "flex",
               alignItems: "flex-end",
@@ -355,27 +373,31 @@ export default function HorizontalPropertySection({
               subtitle={subtitle}
             />
 
-            {/* Right: arrows (hidden on mobile via CSS) */}
-            <div
-              className="hs-arrow-group"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                flexShrink: 0,
-              }}
-            >
-              <ArrowButton
-                direction="left"
-                onClick={() => scrollBy("left")}
-                disabled={loading || !canScrollLeft}
-              />
-              <ArrowButton
-                direction="right"
-                onClick={() => scrollBy("right")}
-                disabled={loading || !canScrollRight}
-              />
-            </div>
+            {/* Right: arrows (hidden on mobile via CSS, and when there is
+                nothing to scroll) */}
+            {(canScrollLeft || canScrollRight) && (
+              <div
+                className="hs-arrow-group"
+                data-reveal
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  flexShrink: 0,
+                }}
+              >
+                <ArrowButton
+                  direction="left"
+                  onClick={() => scrollBy("left")}
+                  disabled={loading || !canScrollLeft}
+                />
+                <ArrowButton
+                  direction="right"
+                  onClick={() => scrollBy("right")}
+                  disabled={loading || !canScrollRight}
+                />
+              </div>
+            )}
           </div>
 
           {/* ── Scroll track ── */}
@@ -384,18 +406,17 @@ export default function HorizontalPropertySection({
             <div
               ref={trackRef}
               className="hs-track"
+              role="region"
+              aria-label={`${trackLabel} — scrollable list of stays`}
+              tabIndex={0}
+              onKeyDown={handleTrackKeyDown}
+              data-reveal-group
+              data-reveal-stagger="0.1"
+              data-reveal-scale
             >
               {loading
                 ? Array.from({ length: 4 }, (_, index) => (
-                    <div
-                      key={`skeleton-${title}-${index}`}
-                      className="hs-card"
-                      style={{
-                        animation: `cardIn .45s cubic-bezier(.34,1.2,.64,1) ${
-                          index * 0.07
-                        }s both`,
-                      }}
-                    >
+                    <div key={`skeleton-${title}-${index}`} className="hs-card">
                       <PropertyCardSkeleton />
                     </div>
                   ))
@@ -403,11 +424,7 @@ export default function HorizontalPropertySection({
                     <div
                       key={property.id}
                       className="hs-card"
-                      style={{
-                        animation: `cardIn .45s cubic-bezier(.34,1.2,.64,1) ${
-                          index * 0.07
-                        }s both`,
-                      }}
+                      data-reveal
                     >
                       <HavenPropertyCard property={property} index={index} />
                     </div>
@@ -418,6 +435,7 @@ export default function HorizontalPropertySection({
           {/* ── Mobile-only footer: dots + view-all button ── */}
           <div
             className="hs-mobile-footer"
+            data-reveal
             style={{ display: "none" }} // shown via CSS on mobile
           >
             {/* Dot indicators */}
