@@ -119,8 +119,10 @@ test("mobile scrolling optimizations are wired into Hero, SmoothScrollProvider, 
   );
   assert.match(heroSource, /IntersectionObserver/);
   assert.match(heroSource, /shouldRunHeroAutoplay/);
-  assert.doesNotMatch(heroSource, /transition:\s*"d\s+/);
-  assert.doesNotMatch(heroSource, /willChange:\s*"transform, opacity"/);
+  assert.match(heroSource, /transition:\s*"d 650ms cubic-bezier\(0\.22, 1, 0\.36, 1\)"/);
+  assert.match(heroSource, /<clipPath id=\{clipId\}>\s*<path d=\{pose\.d\} style=\{pathStyle\} \/>/);
+  assert.match(heroSource, /<path\s+d=\{pose\.d\}\s+style=\{pathStyle\}/);
+  assert.match(heroSource, /1800/);
   assert.match(heroSource, /\/destinations\/dehradun\.webp/);
   assert.match(heroSource, /\/destinations\/rishikesh\.webp/);
 

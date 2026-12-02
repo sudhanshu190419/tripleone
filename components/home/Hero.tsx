@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { FocusEvent, RefObject } from "react";
+import type { CSSProperties, FocusEvent, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 
@@ -514,14 +514,22 @@ export default function HavenHero({
                   const slide = CAROUSEL_IMAGES[slideIndex];
                   const clipId = `hero-card-clip-${vIndex}`;
                   const scrimId = `hero-card-scrim-${vIndex}`;
-                  const isVisibleSlot = pose.opacity > 0;
-                  const transitionSpec = prefersReducedMotion
+                  const shouldDisableTransition =
+                    prefersReducedMotion || !isHeroInView;
+                  const transitionSpec = shouldDisableTransition
                     ? "none"
                     : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms cubic-bezier(0.22, 1, 0.36, 1)";
-                  const overlayTransition =
-                    prefersReducedMotion || !isVisibleSlot
-                      ? "none"
-                      : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1)";
+                  const pathStyle = (
+                    shouldDisableTransition
+                      ? { d: `path("${pose.d}")` }
+                      : {
+                          d: `path("${pose.d}")`,
+                          transition: "d 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+                        }
+                  ) as CSSProperties;
+                  const overlayTransition = shouldDisableTransition
+                    ? "none"
+                    : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1)";
 
                   return (
                     <button
@@ -540,10 +548,12 @@ export default function HavenHero({
                         opacity: pose.opacity,
                         zIndex: pose.zIndex,
                         transition: transitionSpec,
-                        pointerEvents: pose.interactive ? "auto" : "none",
-                        filter: isVisibleSlot
-                          ? "drop-shadow(0 12px 24px rgba(28, 25, 23, 0.16))"
+                        willChange: isHeroInView
+                          ? "transform, opacity"
                           : undefined,
+                        pointerEvents: pose.interactive ? "auto" : "none",
+                        filter:
+                          "drop-shadow(0 12px 24px rgba(28, 25, 23, 0.16))",
                       }}
                       className="group absolute left-1/2 top-1/2 -ml-[11.507%] w-[23.014%] max-w-[168px] cursor-pointer bg-transparent p-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F3D29]"
                     >
@@ -555,7 +565,7 @@ export default function HavenHero({
                       >
                         <defs>
                           <clipPath id={clipId}>
-                            <path d={pose.d} />
+                            <path d={pose.d} style={pathStyle} />
                           </clipPath>
                           <linearGradient
                             id={scrimId}
@@ -660,6 +670,7 @@ export default function HavenHero({
                         </g>
                         <path
                           d={pose.d}
+                          style={pathStyle}
                           fill="none"
                           stroke="#FFFFFF"
                           strokeWidth="4.5"
