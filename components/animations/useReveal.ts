@@ -28,7 +28,7 @@ export const REVEAL_EASE = "power3.out";
  * motion users get no tweens and no hidden state at all.
  */
 const DESKTOP = { y: 28, duration: 0.85, stagger: 0.12, start: "top 85%" };
-const MOBILE = { y: 16, duration: 0.6, stagger: 0.07, start: "top 95%" };
+const MOBILE = { y: 12, duration: 0.55, stagger: 0.06, start: "top 92%" };
 
 type UseRevealOptions = {
   /** Re-run the reveals when async content changes (e.g. loaded cards). */

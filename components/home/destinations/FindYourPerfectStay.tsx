@@ -154,6 +154,8 @@ export default function FindYourPerfectStay() {
                     <img
                       src={cat.coverImageUrl}
                       alt={cat.name}
+                      loading="lazy"
+                      decoding="async"
                       className="mood-card-img"
                     />
                   ) : (

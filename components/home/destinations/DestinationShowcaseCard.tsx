@@ -34,6 +34,7 @@ export function DestinationShowcaseCard({
           src={imageSrc}
           alt={property.title}
           loading="lazy"
+          decoding="async"
           className="dest-prop-img"
         />
 

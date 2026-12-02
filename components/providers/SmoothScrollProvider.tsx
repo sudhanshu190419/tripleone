@@ -17,6 +17,8 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 
+import { shouldHandleViewportResize } from "@/lib/utils/scroll-performance";
+
 type ScrollToTarget = number | string | HTMLElement;
 type ScrollToOptions = Parameters<Lenis["scrollTo"]>[1];
 
@@ -170,16 +172,40 @@ export default function SmoothScrollProvider({
       let lastBodyHeight = document.body.clientHeight;
       const resizeObserver = new ResizeObserver(() => {
         const nextHeight = document.body.clientHeight;
-        if (nextHeight === lastBodyHeight) return;
+        if (Math.abs(nextHeight - lastBodyHeight) < 2) return;
         lastBodyHeight = nextHeight;
         scheduleRefresh();
       });
       resizeObserver.observe(document.body);
 
-      const handleWindowResize = () => scheduleRefresh();
+      let lastViewportWidth = window.innerWidth;
+      let lastViewportHeight = window.innerHeight;
+      const handleWindowResize = () => {
+        const nextWidth = window.innerWidth;
+        const nextHeight = window.innerHeight;
+        if (
+          !shouldHandleViewportResize(
+            lastViewportWidth,
+            lastViewportHeight,
+            nextWidth,
+            nextHeight
+          )
+        ) {
+          lastViewportHeight = nextHeight;
+          return;
+        }
+        lastViewportWidth = nextWidth;
+        lastViewportHeight = nextHeight;
+        scheduleRefresh();
+      };
+      const handleOrientationChange = () => {
+        lastViewportWidth = window.innerWidth;
+        lastViewportHeight = window.innerHeight;
+        scheduleRefresh();
+      };
       const handleWindowLoad = () => refreshNow();
       window.addEventListener("resize", handleWindowResize, { passive: true });
-      window.addEventListener("orientationchange", handleWindowResize, {
+      window.addEventListener("orientationchange", handleOrientationChange, {
         passive: true,
       });
       window.addEventListener("load", handleWindowLoad);
@@ -198,7 +224,7 @@ export default function SmoothScrollProvider({
         if (refreshTimer) clearTimeout(refreshTimer);
         resizeObserver.disconnect();
         window.removeEventListener("resize", handleWindowResize);
-        window.removeEventListener("orientationchange", handleWindowResize);
+        window.removeEventListener("orientationchange", handleOrientationChange);
         window.removeEventListener("load", handleWindowLoad);
         gsap.ticker.remove(tick);
         lenis.off("scroll", handleLenisScroll);

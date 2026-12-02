@@ -26,28 +26,28 @@ export const EXPLORE_DESTINATIONS: DestinationConfig[] = [
     name: "Delhi",
     query: "Delhi",
     tagline: "Experience the capital in comfort",
-    image: "/destinations/delhi.jpg",
+    image: "/destinations/delhi.webp",
   },
   {
     id: "noida",
     name: "Noida",
     query: "Noida",
     tagline: "Modern stays for a better tomorrow",
-    image: "/destinations/noida.jpg",
+    image: "/destinations/noida.webp",
   },
   {
     id: "dehradun",
     name: "Dehradun",
     query: "Dehradun",
     tagline: "Relax. Rejuvenate. Rewind.",
-    image: "/destinations/dehradun.jpg",
+    image: "/destinations/dehradun.webp",
   },
   {
     id: "rishikesh",
     name: "Rishikesh",
     query: "Rishikesh",
     tagline: "Stay closer to peace",
-    image: "/destinations/rishikesh.jpg",
+    image: "/destinations/rishikesh.webp",
   },
 ];
 
@@ -129,6 +129,10 @@ function DestinationRow({
           <img
             src={city.image}
             alt={city.name}
+            loading="lazy"
+            decoding="async"
+            width={880}
+            height={657}
             className="dest-banner-img"
           />
           <div className="dest-banner-scrim" aria-hidden="true" />

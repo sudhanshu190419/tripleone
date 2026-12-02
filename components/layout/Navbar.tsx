@@ -47,12 +47,12 @@ const ChevronDownIcon = () => (
 
 // ── dropdown menu items ─────────────────────────────────────────────────────
 const MENU_ITEMS = [
-  { label: "Sign up",       bold: true  },
-  { label: "Log in",        bold: false },
+  { label: "Sign up", bold: true },
+  { label: "Log in", bold: false },
   { divider: true },
-  { label: "Host your home",   bold: false },
+  { label: "Host your home", bold: false },
   { label: "Host an experience", bold: false },
-  { label: "Help centre",   bold: false },
+  { label: "Help centre", bold: false },
 ];
 
 // ── notification dot ────────────────────────────────────────────────────────
@@ -70,7 +70,7 @@ export default function Navbar({
   stayType,
 }: NavbarProps) {
   const mobilePhone = "919876543210";
-  const [menuOpen,  setMenuOpen]  = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [hoverHost, setHoverHost] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -122,9 +122,9 @@ export default function Navbar({
         className={`
           haven-nav
           fixed inset-x-0 top-0 z-50
-          transition-all duration-300 ease-in-out
+          transition-[background-color,border-color] duration-300 ease-in-out
           ${isScrolled
-            ? "h-[60px] sm:h-[80px] border-b border-[#EBEBEB] bg-white/90 backdrop-blur-xl"
+            ? "h-[60px] sm:h-[80px] border-b border-[#EBEBEB] bg-white/95 sm:bg-white/90 sm:backdrop-blur-xl"
             : mergeWithHero
               ? "h-[60px] sm:h-20 bg-[#FCF1E9]"
               : "h-[60px] sm:h-20 bg-white"
@@ -165,12 +165,12 @@ export default function Navbar({
           {/* ── SEARCH BAR ───────────────────────────────────────────── */}
           <div className="flex-1 flex justify-center px-2.5 sm:px-8 min-w-0">
             <CompactSearchBar
-  isScrolled={isScrolled}
-  forceShow={forceSearch}
-  onExpand={onExpand}
-  searchLocation={searchLocation}
-  stayType={stayType}
-/>
+              isScrolled={isScrolled}
+              forceShow={forceSearch}
+              onExpand={onExpand}
+              searchLocation={searchLocation}
+              stayType={stayType}
+            />
           </div>
 
           {/* ── RIGHT CONTROLS ───────────────────────────────────────── */}

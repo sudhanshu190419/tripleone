@@ -107,7 +107,7 @@ const STYLES = `
   /* ── Filter bar ── */
   .fb-bar {
     position: sticky;
-    top: 85px;
+    top: 80px;
     z-index: 40;
     padding: 14px clamp(20px, 5vw, 56px);
     background: rgba(250, 250, 248, 0.88);
@@ -431,9 +431,12 @@ const STYLES = `
   /* ── Mobile-only overrides ── */
   @media (max-width: 639px) {
     .fb-bar {
-    padding: 10px 0 10px;
-    top: 72px;
-  }
+      padding: 10px 0 10px;
+      top: 60px;
+      background: rgba(250, 250, 248, 0.96);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
     .fb-inner { padding: 0 16px; gap: 0; }
     .fb-chips-track { gap: 7px; padding-right: 0; }
     .fb-chip { padding: 8px 13px; font-size: 13px; }

@@ -317,8 +317,15 @@
     padding: 34px 16px 40px;
   }
 
-  .mood-card {
+  .mood-card,
+  .mood-card-skeleton {
     flex: 0 0 200px;
     height: 266px;
+  }
+
+  .mood-card-count-pill {
+    background: rgba(24, 21, 18, 0.74);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 }
