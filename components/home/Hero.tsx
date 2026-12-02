@@ -2,12 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import type { CSSProperties, FocusEvent, RefObject } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { ArrowRight, Search } from "lucide-react";
 
 import {
-  shouldRunHeroAutoplay,
-} from "@/lib/utils/scroll-performance";
+  createHeroMorphAnimator,
+  parseSvgPathCoords,
+  supportsCssSvgPathMorphing,
+  type MorphSlotTarget,
+} from "@/lib/utils/hero-carousel-morph";
+import { shouldRunHeroAutoplay } from "@/lib/utils/scroll-performance";
 
 import {
   CalendarIcon,
@@ -100,6 +111,127 @@ const searchFields = [
   },
 ];
 
+interface SlotPose {
+  xPct: number;
+  yPx: number;
+  scale: number;
+  rotateDeg: number;
+  opacity: number;
+  zIndex: number;
+  d: string;
+  interactive: boolean;
+  textOffsetY: number;
+  textScale: number;
+}
+
+// Unified 168x300 viewBox poses matching the exact original 5-card dome silhouette & sizes at [-2..+2]
+// while pre-mounting offstage buffer slots [-3, +3] for zero-jump infinite circular rotation.
+const SLOT_POSES: Record<number, SlotPose> = {
+  [-3]: {
+    xPct: -270,
+    yPx: 14,
+    scale: 0.86,
+    rotateDeg: -2.5,
+    opacity: 0,
+    zIndex: 5,
+    d: "M 30 113 Q 30 85 58 75 L 114 62 Q 138 58 138 81 L 138 215 Q 138 237 114 235 L 50 225 Q 30 222 30 201 Z",
+    interactive: false,
+    textOffsetY: -64,
+    textScale: 0.76,
+  },
+  [-2]: {
+    xPct: -181,
+    yPx: 0,
+    scale: 1,
+    rotateDeg: 0,
+    opacity: 1,
+    zIndex: 10,
+    d: "M 30 113 Q 30 85 58 75 L 114 62 Q 138 58 138 81 L 138 215 Q 138 237 114 235 L 50 225 Q 30 222 30 201 Z",
+    interactive: true,
+    textOffsetY: -64,
+    textScale: 0.76,
+  },
+  [-1]: {
+    xPct: -98.2,
+    yPx: 0,
+    scale: 1,
+    rotateDeg: 0,
+    opacity: 1,
+    zIndex: 20,
+    d: "M 21 68 Q 21 44 45 39 L 123 30 Q 147 28 147 52 L 147 244 Q 147 268 123 266 L 45 258 Q 21 255 21 232 Z",
+    interactive: true,
+    textOffsetY: -32,
+    textScale: 0.88,
+  },
+  [0]: {
+    xPct: 0,
+    yPx: 0,
+    scale: 1,
+    rotateDeg: 0,
+    opacity: 1,
+    zIndex: 30,
+    d: "M 4 32 Q 4 4 32 4 L 136 4 Q 164 4 164 32 L 164 268 Q 164 296 136 296 L 32 296 Q 4 296 4 268 Z",
+    interactive: true,
+    textOffsetY: 0,
+    textScale: 1,
+  },
+  [1]: {
+    xPct: 98.2,
+    yPx: 0,
+    scale: 1,
+    rotateDeg: 0,
+    opacity: 1,
+    zIndex: 20,
+    d: "M 21 52 Q 21 28 45 30 L 123 39 Q 147 44 147 68 L 147 232 Q 147 255 123 258 L 45 266 Q 21 268 21 244 Z",
+    interactive: true,
+    textOffsetY: -32,
+    textScale: 0.88,
+  },
+  [2]: {
+    xPct: 181,
+    yPx: 0,
+    scale: 1,
+    rotateDeg: 0,
+    opacity: 1,
+    zIndex: 10,
+    d: "M 30 81 Q 30 58 54 62 L 110 75 Q 138 85 138 113 L 138 201 Q 138 222 118 225 L 54 235 Q 30 237 30 215 Z",
+    interactive: true,
+    textOffsetY: -64,
+    textScale: 0.76,
+  },
+  [3]: {
+    xPct: 270,
+    yPx: 14,
+    scale: 0.86,
+    rotateDeg: 2.5,
+    opacity: 0,
+    zIndex: 5,
+    d: "M 30 81 Q 30 58 54 62 L 110 75 Q 138 85 138 113 L 138 201 Q 138 222 118 225 L 54 235 Q 30 237 30 215 Z",
+    interactive: false,
+    textOffsetY: -64,
+    textScale: 0.76,
+  },
+};
+
+const SLOT_COORDS: Record<number, number[]> = {
+  [-3]: parseSvgPathCoords(SLOT_POSES[-3].d),
+  [-2]: parseSvgPathCoords(SLOT_POSES[-2].d),
+  [-1]: parseSvgPathCoords(SLOT_POSES[-1].d),
+  [0]: parseSvgPathCoords(SLOT_POSES[0].d),
+  [1]: parseSvgPathCoords(SLOT_POSES[1].d),
+  [2]: parseSvgPathCoords(SLOT_POSES[2].d),
+  [3]: parseSvgPathCoords(SLOT_POSES[3].d),
+};
+
+const FALLBACK_BASE_PATH_D = SLOT_POSES[0].d;
+
+const subscribeNoop = () => () => {};
+const getServerCssMorphSupport = () => true;
+const getClientCssMorphSupport = () => supportsCssSvgPathMorphing();
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
 export default function HavenHero({
   ready,
   searchLocation,
@@ -125,9 +257,26 @@ export default function HavenHero({
   const [isFocusedWithin, setIsFocusedWithin] = useState(false);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [isPageVisible, setIsPageVisible] = useState(true);
+  const usesNativeCssMorph = useSyncExternalStore(
+    subscribeNoop,
+    getClientCssMorphSupport,
+    getServerCssMorphSupport
+  );
   const carouselRegionRef = useRef<HTMLDivElement>(null);
   const hasInitialKickRef = useRef(false);
   const mobileTouchStartXRef = useRef<number | null>(null);
+  const slotPathElementsRef = useRef<
+    Map<
+      number,
+      {
+        clipEl: SVGPathElement | null;
+        outlineEl: SVGPathElement | null;
+      }
+    >
+  >(new Map());
+  const morphAnimatorRef = useRef<ReturnType<
+    typeof createHeroMorphAnimator
+  > | null>(null);
 
   const router = useRouter();
 
@@ -243,108 +392,6 @@ export default function HavenHero({
 
   const totalSlides = CAROUSEL_IMAGES.length;
 
-  interface SlotPose {
-    xPct: number;
-    yPx: number;
-    scale: number;
-    rotateDeg: number;
-    opacity: number;
-    zIndex: number;
-    d: string;
-    interactive: boolean;
-    textOffsetY: number;
-    textScale: number;
-  }
-
-  // Unified 168x300 viewBox poses matching the exact original 5-card dome silhouette & sizes at [-2..+2]
-  // while pre-mounting offstage buffer slots [-3, +3] for zero-jump infinite circular rotation.
-  const SLOT_POSES: Record<number, SlotPose> = {
-    [-3]: {
-      xPct: -270,
-      yPx: 14,
-      scale: 0.86,
-      rotateDeg: -2.5,
-      opacity: 0,
-      zIndex: 5,
-      d: "M 30 113 Q 30 85 58 75 L 114 62 Q 138 58 138 81 L 138 215 Q 138 237 114 235 L 50 225 Q 30 222 30 201 Z",
-      interactive: false,
-      textOffsetY: -64,
-      textScale: 0.76,
-    },
-    [-2]: {
-      xPct: -181,
-      yPx: 0,
-      scale: 1,
-      rotateDeg: 0,
-      opacity: 1,
-      zIndex: 10,
-      d: "M 30 113 Q 30 85 58 75 L 114 62 Q 138 58 138 81 L 138 215 Q 138 237 114 235 L 50 225 Q 30 222 30 201 Z",
-      interactive: true,
-      textOffsetY: -64,
-      textScale: 0.76,
-    },
-    [-1]: {
-      xPct: -98.2,
-      yPx: 0,
-      scale: 1,
-      rotateDeg: 0,
-      opacity: 1,
-      zIndex: 20,
-      d: "M 21 68 Q 21 44 45 39 L 123 30 Q 147 28 147 52 L 147 244 Q 147 268 123 266 L 45 258 Q 21 255 21 232 Z",
-      interactive: true,
-      textOffsetY: -32,
-      textScale: 0.88,
-    },
-    [0]: {
-      xPct: 0,
-      yPx: 0,
-      scale: 1,
-      rotateDeg: 0,
-      opacity: 1,
-      zIndex: 30,
-      d: "M 4 32 Q 4 4 32 4 L 136 4 Q 164 4 164 32 L 164 268 Q 164 296 136 296 L 32 296 Q 4 296 4 268 Z",
-      interactive: true,
-      textOffsetY: 0,
-      textScale: 1,
-    },
-    [1]: {
-      xPct: 98.2,
-      yPx: 0,
-      scale: 1,
-      rotateDeg: 0,
-      opacity: 1,
-      zIndex: 20,
-      d: "M 21 52 Q 21 28 45 30 L 123 39 Q 147 44 147 68 L 147 232 Q 147 255 123 258 L 45 266 Q 21 268 21 244 Z",
-      interactive: true,
-      textOffsetY: -32,
-      textScale: 0.88,
-    },
-    [2]: {
-      xPct: 181,
-      yPx: 0,
-      scale: 1,
-      rotateDeg: 0,
-      opacity: 1,
-      zIndex: 10,
-      d: "M 30 81 Q 30 58 54 62 L 110 75 Q 138 85 138 113 L 138 201 Q 138 222 118 225 L 54 235 Q 30 237 30 215 Z",
-      interactive: true,
-      textOffsetY: -64,
-      textScale: 0.76,
-    },
-    [3]: {
-      xPct: 270,
-      yPx: 14,
-      scale: 0.86,
-      rotateDeg: 2.5,
-      opacity: 0,
-      zIndex: 5,
-      d: "M 30 81 Q 30 58 54 62 L 110 75 Q 138 85 138 113 L 138 201 Q 138 222 118 225 L 54 235 Q 30 237 30 215 Z",
-      interactive: false,
-      textOffsetY: -64,
-      textScale: 0.76,
-    },
-  };
-
   const renderedVirtualIndices = [
     step - 3,
     step - 2,
@@ -354,6 +401,96 @@ export default function HavenHero({
     step + 2,
     step + 3,
   ];
+
+  const setSlotClipRef = useCallback(
+    (vIndex: number, el: SVGPathElement | null) => {
+      const map = slotPathElementsRef.current;
+      if (el) {
+        const entry = map.get(vIndex) ?? { clipEl: null, outlineEl: null };
+        entry.clipEl = el;
+        map.set(vIndex, entry);
+      } else {
+        const entry = map.get(vIndex);
+        if (entry) {
+          entry.clipEl = null;
+          if (!entry.outlineEl) map.delete(vIndex);
+        }
+      }
+    },
+    []
+  );
+
+  const setSlotOutlineRef = useCallback(
+    (vIndex: number, el: SVGPathElement | null) => {
+      const map = slotPathElementsRef.current;
+      if (el) {
+        const entry = map.get(vIndex) ?? { clipEl: null, outlineEl: null };
+        entry.outlineEl = el;
+        map.set(vIndex, entry);
+      } else {
+        const entry = map.get(vIndex);
+        if (entry) {
+          entry.outlineEl = null;
+          if (!entry.clipEl) map.delete(vIndex);
+        }
+      }
+    },
+    []
+  );
+
+  useIsomorphicLayoutEffect(() => {
+    if (usesNativeCssMorph) {
+      morphAnimatorRef.current?.destroy();
+      morphAnimatorRef.current = null;
+      return;
+    }
+
+    if (!morphAnimatorRef.current) {
+      morphAnimatorRef.current = createHeroMorphAnimator();
+    }
+
+    const targets: MorphSlotTarget[] = [];
+    for (let rel = -3; rel <= 3; rel++) {
+      const vIndex = step + rel;
+      const pose = SLOT_POSES[rel];
+      const coords = SLOT_COORDS[rel];
+      if (!pose || !coords) continue;
+      const elements = slotPathElementsRef.current.get(vIndex);
+      targets.push({
+        key: vIndex,
+        coords,
+        targetD: pose.d,
+        clipEl: elements?.clipEl ?? null,
+        outlineEl: elements?.outlineEl ?? null,
+      });
+    }
+
+    const canAnimate =
+      isHeroInView && isPageVisible && !prefersReducedMotion;
+    morphAnimatorRef.current.syncSlots(targets, { animate: canAnimate });
+  }, [
+    usesNativeCssMorph,
+    step,
+    isHeroInView,
+    isPageVisible,
+    prefersReducedMotion,
+  ]);
+
+  useEffect(() => {
+    if (
+      !usesNativeCssMorph &&
+      (!isHeroInView || !isPageVisible || prefersReducedMotion)
+    ) {
+      morphAnimatorRef.current?.pauseAndSettle();
+    }
+  }, [usesNativeCssMorph, isHeroInView, isPageVisible, prefersReducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      morphAnimatorRef.current?.destroy();
+      morphAnimatorRef.current = null;
+    };
+  }, []);
 
   const activeSlideIndex = ((step % totalSlides) + totalSlides) % totalSlides;
 
@@ -519,14 +656,18 @@ export default function HavenHero({
                   const transitionSpec = shouldDisableTransition
                     ? "none"
                     : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1), opacity 520ms cubic-bezier(0.22, 1, 0.36, 1)";
-                  const pathStyle = (
-                    shouldDisableTransition
-                      ? { d: `path("${pose.d}")` }
-                      : {
-                          d: `path("${pose.d}")`,
-                          transition: "d 650ms cubic-bezier(0.22, 1, 0.36, 1)",
-                        }
-                  ) as CSSProperties;
+                  const pathStyle = usesNativeCssMorph
+                    ? ((shouldDisableTransition
+                        ? { d: `path("${pose.d}")` }
+                        : {
+                            d: `path("${pose.d}")`,
+                            transition:
+                              "d 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+                          }) as CSSProperties)
+                    : undefined;
+                  const pathDAttr = usesNativeCssMorph
+                    ? pose.d
+                    : FALLBACK_BASE_PATH_D;
                   const overlayTransition = shouldDisableTransition
                     ? "none"
                     : "transform 650ms cubic-bezier(0.22, 1, 0.36, 1)";
@@ -565,7 +706,11 @@ export default function HavenHero({
                       >
                         <defs>
                           <clipPath id={clipId}>
-                            <path d={pose.d} style={pathStyle} />
+                            <path
+                              ref={(el) => setSlotClipRef(vIndex, el)}
+                              d={pathDAttr}
+                              style={pathStyle}
+                            />
                           </clipPath>
                           <linearGradient
                             id={scrimId}
@@ -669,7 +814,8 @@ export default function HavenHero({
                           </g>
                         </g>
                         <path
-                          d={pose.d}
+                          ref={(el) => setSlotOutlineRef(vIndex, el)}
+                          d={pathDAttr}
                           style={pathStyle}
                           fill="none"
                           stroke="#FFFFFF"
